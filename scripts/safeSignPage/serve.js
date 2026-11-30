@@ -99,7 +99,7 @@ function syncPages() {
       // mistake; keep the bundle and its sidecars.
       if (fs.existsSync(pagePath)) {
         fs.rmSync(pagePath);
-        removed.push(`${name} (all ${status.total} chain(s) already signed)`);
+        removed.push(`${name} (all ${status.total} transaction(s) already signed)`);
       }
       complete.push(name);
       continue;
@@ -153,7 +153,7 @@ function bundleSummary(name) {
     const b = JSON.parse(fs.readFileSync(path.join(ROOT, `${name}.json`), "utf8"));
     const s = bundleStatus(b, readSidecars(ROOT, name));
     return (
-      `${s.total} chain(s), ${s.sigs} signature(s) collected, ` +
+      `${s.total} transaction(s), ${s.sigs} signature(s) collected, ` +
       `${s.ready}/${s.total} ready to execute`
     );
   } catch {

@@ -22,7 +22,8 @@
  * hash mismatch, wrong chain or Safe, non-zero gas/refund fields, a
  * DELEGATECALL anywhere except a non-sweep MultiSendCallOnly batch, or (for
  * sweeps) anything other than one plain sweepAll CALL to this chain's router
- * whose recipient and token array match the manifest.
+ * whose recipient and token array match the manifest. In a merged
+ * ("mixed") bundle each entry is held to the rules of its own intent.
  *
  * No network access, no dependencies; BigInt is the only modern feature used.
  */
@@ -431,12 +432,30 @@
       }
     }
 
-    if (bundle.intent === "swap-targets") {
+    // Which rules apply: the entry's own intent in a merged ("mixed")
+    // bundle, else the bundle's. A mixed entry must name an intent this page
+    // has rules for, and a non-mixed bundle's entries may not disagree with
+    // it -- either way an entry cannot slip past the checks below unruled.
+    var intent = c.intent || bundle.intent;
+    if (bundle.intent === "mixed") {
+      need(intent === "sweep" || intent === "swap-targets",
+        "an entry of a mixed bundle must be a sweep or swap-targets transaction (is " + (c.intent || "unset") + ")");
+    } else if (c.intent) {
+      need(c.intent === bundle.intent, "entry intent " + c.intent + " differs from bundle intent " + bundle.intent);
+    }
+    // Several entries for one chain must sit at distinct nonces, or only one
+    // of them could ever execute.
+    var clash = (bundle.chains || []).filter(function (o) {
+      return o !== c && Number(o.chainId) === Number(c.chainId) && String(o.nonce) === String(c.nonce);
+    });
+    need(clash.length === 0, "another entry in this bundle uses the same chain and Safe nonce " + c.nonce);
+
+    if (intent === "swap-targets") {
       need(view.inner.length === calls.length && view.inner.every(function (x) { return x.kind === "updateSwapTargets" && x.where === "router"; }),
         "a swap-targets bundle may only call updateSwapTargets on this chain's router");
     }
 
-    if (bundle.intent === "sweep") {
+    if (intent === "sweep") {
       need(op === 0, "a sweep must be a plain CALL (operation 0)");
       need(eqAddr(m.to, c.router), "a sweep must call this chain's router " + c.router);
       need(toBig(m.value) === 0n, "a sweep must send value 0");

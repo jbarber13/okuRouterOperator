@@ -44,7 +44,9 @@
  * on mainnet, base, monad, robinhood and etherlink (sonic too, but OkuRouter
  * is not deployed there). On etherlink it replaces threeroute
  * 0x1B62C2CEf163E3120E512F71F6e6E99058c80F6E, which likewise stays
- * whitelisted on-chain until explicitly removed.
+ * whitelisted on-chain until explicitly removed. Arbitrum carries the same
+ * threeroute router via `extraSwapTargets` (3route request, 2026-11-30)
+ * until chain-config lists it there.
  *
  * Note that 1.12.40 filed the TychoRouterV3 addresses under `fynd` rather
  * than `propellerswap`, so `marketRouters.fynd` on those chains holds two
@@ -222,10 +224,28 @@ const DEPLOYMENT_OVERRIDES: Record<string, DeploymentOverride> = {
     rpcUrl: process.env.POLYGON_URL,
   },
   arbitrum: {
-    supportedRouters: ["oneinch","odos","kyberswap","paraswap","zeroex","okx","icecreamswap","openocean","enso","fabric","usor"],
+    supportedRouters: ["oneinch","odos","kyberswap","paraswap","zeroex","okx","icecreamswap","openocean","enso","fabric","usor","threeroute"],
     canonicalPermit2: true,
     create2FactoryAddress: "0x914d7Fec6aaC8cd542e72Bca78B30650d45643d7",
     rpcUrl: process.env.ARB_URL,
+    // threeroute's shared router, at the same address chain-config already
+    // lists for threeroute on mainnet/base/monad/robinhood/etherlink, but not
+    // (as of 1.23.0) on arbitrum. Added at 3route's direct request to Oku
+    // (2026-11-30). This is a deliberate, user-approved exception to the
+    // backend-named-only rule on `extraSwapTargets`, like the Tycho rotation.
+    // Verified on chain 2026-11-30: has code, is a UUPS (ERC-1967) proxy with
+    // bytecode identical to mainnet's threeroute proxy, implementation
+    // 0x7b7e191687a92c75c639c01fcde86a089985ecb0 (differs from mainnet's --
+    // the vendor can upgrade it, as on every chain where it is already
+    // whitelisted), and NOT yet whitelisted on our arbitrum router. Drops out
+    // automatically once chain-config publishes arbitrum marketRouters.threeroute.
+    extraSwapTargets: [
+      {
+        address: "0x333333333c306C76f341028122ae7c90A334D176",
+        name: "threeroute",
+        protocol: "threeroute",
+      },
+    ],
   },
   taiko: {
     supportedRouters: ["kyberswap"],

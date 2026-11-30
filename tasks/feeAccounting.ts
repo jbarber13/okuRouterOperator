@@ -559,7 +559,10 @@ task("fees:account", "Build the accounting record for an executed fee sweep")
 
     if (fs.existsSync(bundleFile)) {
       const b = JSON.parse(fs.readFileSync(bundleFile, "utf8"));
-      const entry = (b.chains ?? []).find((c: { network: string }) => c.network === network);
+      // A merged bundle can hold a non-sweep entry for the same chain; take
+      // the one that carries a sweep manifest.
+      const onChain = (b.chains ?? []).filter((c: { network: string }) => c.network === network);
+      const entry = onChain.find((c: { sweep?: unknown }) => c.sweep) ?? onChain[0];
       recipient = recipient ?? (entry?.sweep?.recipient as string | undefined);
       safeNonce = entry?.nonce;
       safeTxHash = entry?.safeTxHash;

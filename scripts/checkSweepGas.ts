@@ -64,9 +64,21 @@ async function main() {
     },
   );
 
+  // A chain with several entries (merged bundles) pays for all of them from
+  // one relayer balance: compare the sum, not each entry alone.
+  const merged = new Map<string, Row>();
+  for (const r of rows) {
+    const m = merged.get(r.network);
+    if (!m) merged.set(r.network, { ...r });
+    else {
+      m.gas += r.gas;
+      m.need += r.need;
+      m.err = m.err ?? r.err;
+    }
+  }
   const short: string[] = [];
   console.log(`${pad("network", 12)}${pad("gas", 12)}${pad("need", 24)}${pad("balance", 24)}status`);
-  for (const r of rows) {
+  for (const r of merged.values()) {
     if (r.err) {
       console.log(`${pad(r.network, 12)}?  ${r.err}`);
       short.push(`${r.network}(unknown)`);
@@ -79,7 +91,7 @@ async function main() {
         `${pad(formatEther(r.bal).slice(0, 20), 24)}${ok ? "ok" : "FUND"}`,
     );
   }
-  console.log(short.length ? `\nneeds attention: ${short.join(", ")}` : `\nall ${rows.length} chains funded at ${headroom}x`);
+  console.log(short.length ? `\nneeds attention: ${short.join(", ")}` : `\nall ${merged.size} chains funded at ${headroom}x`);
   if (short.length) process.exitCode = 1;
 }
 

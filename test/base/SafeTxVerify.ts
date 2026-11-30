@@ -257,3 +257,105 @@ describe("safeTxVerify: verifyChain refusals", () => {
     expect(s.ok).to.equal(false);
   });
 });
+
+describe("safeTxVerify: mixed bundles (several transactions per chain)", () => {
+  const { Interface } = require("ethers");
+  const iface = new Interface(["function updateSwapTargets(address,bool)"]);
+
+  /** A whitelist entry on the sweep's chain (999) at the given nonce. */
+  function whitelistEntry(nonce: bigint, chainId = 999) {
+    const calls = [{ to: ROUTER, data: iface.encodeFunctionData("updateSwapTargets", [TOKENS[0], true]), value: 0n }];
+    const tx = buildBatchedSafeTx(calls, nonce);
+    return {
+      network: "hyperevm", chainId, router: ROUTER, nonce: String(nonce), intent: "swap-targets",
+      calls: calls.map((c) => ({ ...c, value: "0", label: "" })),
+      tx: { to: tx.to, value: "0", data: tx.data, operation: 0, safeTxGas: "0", baseGas: "0", gasPrice: "0", gasToken: tx.gasToken, refundReceiver: tx.refundReceiver, nonce: String(nonce) },
+      safeTxHash: hashSafeTx(chainId, SAFE, tx),
+      eip712: JSON.parse(JSON.stringify(TypedDataEncoder.getPayload(safeDomain(chainId, SAFE), SAFE_TX_TYPES, tx))),
+    };
+  }
+  function mixed() {
+    const { bundle, chain } = sweepBundle();
+    const sweep = { ...chain, intent: "sweep" };
+    const wl = whitelistEntry(4n);
+    return { bundle: { ...bundle, intent: "mixed", chains: [sweep, wl] }, sweep, wl };
+  }
+
+  it("accepts a sweep at N and a whitelist at N+1 on one chain, each under its own rules", () => {
+    const { bundle, sweep, wl } = mixed();
+    expect(V.verifyChain(bundle, sweep).errors).to.deep.equal([]);
+    const r = V.verifyChain(bundle, wl);
+    expect(r.errors).to.deep.equal([]);
+    expect(r.view.inner[0].text).to.equal(`ADD    ${TOKENS[0]}`);
+  });
+
+  it("holds the sweep entry to the sweep rules (recipient) inside a mixed bundle", () => {
+    const { bundle, sweep } = mixed();
+    bundle.params = { recipient: TOKENS[1] };
+    expect(V.verifyChain(bundle, sweep).errors.join()).to.match(/recipient differs/);
+  });
+
+  it("holds the whitelist entry to the swap-targets rules inside a mixed bundle", () => {
+    const { bundle, wl } = mixed();
+    const data = encodeSweepAll(TOKENS, true, RECIPIENT);
+    wl.calls[0].data = data;
+    const tx = buildBatchedSafeTx([{ to: ROUTER, data, value: 0n }], 4n);
+    wl.tx.data = tx.data;
+    wl.safeTxHash = hashSafeTx(999, SAFE, tx);
+    wl.eip712 = JSON.parse(JSON.stringify(TypedDataEncoder.getPayload(safeDomain(999, SAFE), SAFE_TX_TYPES, tx)));
+    expect(V.verifyChain(bundle, wl).errors.join()).to.match(/may only call updateSwapTargets/);
+  });
+
+  it("refuses a mixed-bundle entry with no intent, or an intent it has no rules for", () => {
+    const { bundle, wl } = mixed();
+    delete (wl as { intent?: string }).intent;
+    expect(V.verifyChain(bundle, wl).errors.join()).to.match(/must be a sweep or swap-targets/);
+    (wl as { intent?: string }).intent = "pause";
+    expect(V.verifyChain(bundle, wl).errors.join()).to.match(/must be a sweep or swap-targets/);
+  });
+
+  it("refuses an entry whose intent disagrees with a non-mixed bundle", () => {
+    const { bundle, wl } = mixed();
+    bundle.intent = "sweep";
+    expect(V.verifyChain(bundle, wl).errors.join()).to.match(/differs from bundle intent/);
+  });
+
+  it("refuses two entries on one chain at the same nonce", () => {
+    const { bundle, sweep } = mixed();
+    const clash = whitelistEntry(3n);
+    bundle.chains = [sweep, clash];
+    expect(V.verifyChain(bundle, clash).errors.join()).to.match(/same chain and Safe nonce/);
+  });
+});
+
+describe("bundleNonces", () => {
+  const N = require("../../util/bundleNonces");
+  const e = (chainId: number, nonce: number, network = `c${chainId}`) => ({ network, chainId, nonce: String(nonce) });
+
+  it("accepts disjoint chains and consecutive nonces on a shared chain", () => {
+    expect(() => N.assertChainNonces([e(1, 3), e(42161, 4), e(42161, 5), e(10, 0)])).to.not.throw();
+  });
+  it("refuses a collision and a gap", () => {
+    expect(() => N.assertChainNonces([e(42161, 4), e(42161, 4)])).to.throw(/two entries at Safe nonce 4/);
+    expect(() => N.assertChainNonces([e(42161, 4), e(42161, 6)])).to.throw(/not consecutive/);
+  });
+  it("sorts by chain, then nonce", () => {
+    const s = N.sortForExecution([e(42161, 5), e(1, 3), e(42161, 4)]);
+    expect(s.map((x: { chainId: number; nonce: string }) => `${x.chainId}:${x.nonce}`)).to.deep.equal(["1:3", "42161:4", "42161:5"]);
+  });
+  it("treats a later entry as queued only when the bundle fills the gap", () => {
+    const chains = [e(42161, 4), e(42161, 5), e(1, 7)];
+    expect(N.predecessorsCovering(chains, chains[1], 4n).map((x: { nonce: string }) => x.nonce)).to.deep.equal(["4"]);
+    expect(N.predecessorsCovering(chains, chains[1], 3n)).to.equal(undefined); // nonce 3 is not in the bundle
+    expect(N.predecessorsCovering(chains, chains[1], 5n)).to.equal(undefined); // not behind
+    expect(N.predecessorsCovering(chains, chains[2], 6n)).to.equal(undefined); // nothing on chain 1 at 6
+  });
+  it("reports position on a chain", () => {
+    const chains = [e(42161, 5), e(42161, 4)];
+    expect(N.positionOnChain(chains, chains[0])).to.deep.equal({ index: 2, of: 2 });
+  });
+  it("chainIntent prefers the entry's own intent", () => {
+    expect(N.chainIntent({ intent: "mixed" }, { intent: "sweep" })).to.equal("sweep");
+    expect(N.chainIntent({ intent: "sweep" }, {})).to.equal("sweep");
+  });
+});

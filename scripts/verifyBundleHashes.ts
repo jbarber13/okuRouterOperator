@@ -22,6 +22,7 @@ import * as fs from "fs";
 import hre from "hardhat";
 import { Interface, TypedDataEncoder, getAddress } from "ethers";
 import { listSafeChains, makeProvider, mapLimit } from "../util/safeChains";
+import { assertChainNonces, predecessorsCovering } from "../util/bundleNonces";
 
 const SAFE_IFACE = new Interface([
   "function getTransactionHash(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 _nonce) view returns (bytes32)",
@@ -38,6 +39,7 @@ async function main() {
   const chains = listSafeChains(hre as never);
   const byNet = new Map(chains.map((c) => [c.network, c]));
 
+  assertChainNonces(bundle.chains);
   console.log(`\nbundle: ${bundle.name}   safe: ${bundle.safe}   chains: ${bundle.chains.length}\n`);
 
   let bad = 0;
@@ -80,7 +82,14 @@ async function main() {
         "nonce",
         await p.call({ to: bundle.safe, data: SAFE_IFACE.encodeFunctionData("nonce") }),
       )[0] as bigint;
-      out.nonce = String(liveNonce) === String(ch.nonce) ? `ok(${ch.nonce})` : `STALE ${liveNonce}!=${ch.nonce}`;
+      // A later entry on a chain that also has earlier entries in this bundle
+      // is "queued": live nonce below it, the gap filled by those entries.
+      const queued = predecessorsCovering(bundle.chains, ch as never, liveNonce);
+      out.nonce = String(liveNonce) === String(ch.nonce)
+        ? `ok(${ch.nonce})`
+        : queued
+          ? `ok(${ch.nonce}>${liveNonce})`
+          : `STALE ${liveNonce}!=${ch.nonce}`;
       if (!out.nonce.startsWith("ok")) problems.push(`nonce drifted: live ${liveNonce}, bundle ${ch.nonce}`);
 
       // The signers listed in the bundle must still be the Safe's owners,
@@ -111,7 +120,7 @@ async function main() {
   }
   console.log("-".repeat(64));
   console.log(bad === 0
-    ? `All ${rows.length} chain(s): hash verified 3 ways, nonce live, owner set current.`
+    ? `All ${rows.length} chain(s): hash verified 3 ways, nonce live (or queued behind an earlier entry), owner set current.`
     : `${bad} chain(s) with problems.`);
   if (bad) process.exitCode = 1;
 }

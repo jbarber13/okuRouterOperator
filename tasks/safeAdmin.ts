@@ -108,6 +108,13 @@ import {
 import { readSnapshot, type SnapshotAsset } from "../util/feeSnapshot";
 import { OKU_FEE_RECIPIENT } from "../util/safeConfig";
 import { accountForSweepTx, writeAccounting } from "./feeAccounting";
+import {
+  assertChainNonces,
+  chainIntent,
+  positionOnChain,
+  predecessorsCovering,
+  sortForExecution,
+} from "../util/bundleNonces";
 
 const BUNDLE_DIR = path.resolve(__dirname, "..", "safe-bundles");
 const ROUTER_IFACE = OkuRouter__factory.createInterface();
@@ -177,6 +184,12 @@ interface BundleChain {
   chainId: number;
   router: string;
   nonce: string;
+  /**
+   * The intent this entry was built for. Required on every entry of a
+   * `"mixed"` bundle (safe:merge of different intents), where it decides
+   * which rules the sign page and safe:exec apply; optional otherwise.
+   */
+  intent?: Intent;
   chainMeta?: BundleChainMeta;
   calls: BundleCall[];
   tx: {
@@ -237,7 +250,8 @@ interface BundleChain {
 
 interface Bundle {
   name: string;
-  intent: Intent;
+  /** "mixed" only for a safe:merge of different intents; see BundleChain.intent. */
+  intent: Intent | "mixed";
   params: Record<string, unknown>;
   safe: string;
   threshold: number;
@@ -983,6 +997,11 @@ task("safe:build", "Diff on-chain state and emit a per-chain SafeTx bundle")
     "rpc",
     "Override RPC URL (single --networks only). For multi-chain runs set <NET>_URL per chain.",
   )
+  .addOptionalParam(
+    "nonceOffset",
+    "Build at the Safe's live nonce + N (default 0). Only for a bundle that will be " +
+      "safe:merge'd behind another bundle holding the N earlier nonces on the same chains",
+  )
   .addFlag("noEth", "For sweep: do NOT sweep the native balance")
   .addFlag("force", "For transfer-ownership: allow a --to other than the pinned v2 Safe")
   .setAction(async (taskArgs, hre: HardhatRuntimeEnvironment) => {
@@ -1108,6 +1127,17 @@ task("safe:build", "Diff on-chain state and emit a per-chain SafeTx bundle")
     }
     buildErrors.length = 0;
     relayerShortfalls.length = 0;
+    const nonceOffset = taskArgs.nonceOffset !== undefined ? Number(taskArgs.nonceOffset) : 0;
+    if (!Number.isInteger(nonceOffset) || nonceOffset < 0 || nonceOffset > 4) {
+      throw new Error("--nonce-offset must be an integer 0..4");
+    }
+    if (nonceOffset) {
+      params.nonceOffset = nonceOffset;
+      console.log(
+        `\nNonce offset    : +${nonceOffset}. This bundle is NOT executable on its own: ` +
+          `safe:merge it behind the bundle holding the earlier nonce(s).`,
+      );
+    }
 
     const only = taskArgs.networks
       ? new Set<string>(
@@ -1175,7 +1205,8 @@ task("safe:build", "Diff on-chain state and emit a per-chain SafeTx bundle")
             }),
           `${chain.network}:safe.nonce()`,
         );
-        const nonce = SAFE_IFACE.decodeFunctionResult("nonce", nonceRaw)[0] as bigint;
+        const nonce =
+          (SAFE_IFACE.decodeFunctionResult("nonce", nonceRaw)[0] as bigint) + BigInt(nonceOffset);
 
         const tx = buildBatchedSafeTx(
           calls.map((c) => ({ to: c.to, data: c.data, value: BigInt(c.value) })),
@@ -1242,6 +1273,7 @@ task("safe:build", "Diff on-chain state and emit a per-chain SafeTx bundle")
           chainId: chain.chainId,
           router: chain.router!,
           nonce: nonce.toString(),
+          intent,
           chainMeta: resolveChainMeta(chain.chainId),
           calls,
           tx: serializeTx(tx),
@@ -1365,7 +1397,7 @@ function reportBuildErrors(): void {
 
 task(
   "safe:merge",
-  "Combine bundles that touch disjoint chains into one, so signers sign once",
+  "Combine bundles into one so signers sign once (a shared chain needs consecutive nonces)",
 )
   .addParam("name", "Name for the merged bundle")
   .addParam("from", "Comma-separated bundle names to merge")
@@ -1400,36 +1432,51 @@ task(
       if (a !== c) throw new Error(`bundle ${b.name} has a different owner set`);
     }
 
-    // Chains must be disjoint. Two entries for one chain would be two
-    // transactions competing for the same Safe nonce: only the first could
-    // ever execute, and the second's signatures would be silently dead. Fail
-    // loudly rather than produce a bundle that is half-unexecutable.
-    const byChain = new Map<number, string>();
-    for (const b of loaded) {
-      for (const c of b.chains) {
-        const prev = byChain.get(c.chainId);
-        if (prev) {
-          throw new Error(
-            `chain ${c.network} (${c.chainId}) appears in both "${prev}" and "${b.name}". ` +
-              `Both would target Safe nonce ${c.nonce}, so only one could execute. ` +
-              `Rebuild them as a single bundle with safe:build instead.`,
-          );
-        }
-        byChain.set(c.chainId, b.name);
-      }
+    // A chain may appear in more than one source only at distinct,
+    // consecutive Safe nonces (e.g. a sweep at N and a whitelist built with
+    // --nonce-offset 1 at N+1): the Safe then runs them in order. Two entries
+    // at one nonce, or a gap, would leave signatures that can never execute,
+    // so either is refused outright.
+    const tagged = loaded.flatMap((b) =>
+      b.chains.map((c) => ({ ...c, intent: chainIntent(b, c) as Intent, _from: b.name })),
+    );
+    if (tagged.some((c) => (c.intent as string) === "mixed")) {
+      throw new Error("a source bundle is itself mixed but an entry carries no intent; rebuild it");
+    }
+    assertChainNonces(tagged);
+    const fromByNet = new Map<string, string[]>();
+    for (const c of tagged) fromByNet.set(c.network, [...(fromByNet.get(c.network) ?? []), c._from]);
+    for (const [network, from] of fromByNet) {
+      if (from.length > 1) console.log(`  ${network}: ${from.length} transactions, consecutive nonces (${from.join(" then ")})`);
     }
 
+    // The sweep recipient is checked on the sign page against the bundle
+    // level too; carry it over, and refuse sources that disagree on it.
+    const recipients = [
+      ...new Set(
+        loaded
+          .map((b) => (b.params as { recipient?: string }).recipient)
+          .filter((r): r is string => !!r)
+          .map((r) => getAddress(r)),
+      ),
+    ];
+    if (recipients.length > 1) throw new Error(`source bundles sweep to different recipients: ${recipients.join(", ")}`);
+
+    const intents = [...new Set(tagged.map((c) => c.intent))];
     // Pure concatenation: every chain keeps its own safeTxHash untouched, so
     // any signatures already collected against a source bundle stay valid.
     const merged: Bundle = {
       name: outName,
-      intent: first.intent,
-      params: Object.fromEntries(loaded.map((b) => [b.name, b.params])),
+      intent: intents.length === 1 ? intents[0] : "mixed",
+      params: {
+        ...Object.fromEntries(loaded.map((b) => [b.name, b.params])),
+        ...(recipients.length ? { recipient: recipients[0] } : {}),
+      },
       safe: first.safe,
       threshold: first.threshold,
       owners: [...first.owners],
       createdAt: new Date().toISOString(),
-      chains: loaded.flatMap((b) => b.chains).sort((a, b) => a.chainId - b.chainId),
+      chains: sortForExecution(tagged.map(({ _from, ...c }) => c)),
     };
     const p = writeBundle(merged);
 
@@ -1442,11 +1489,11 @@ task(
       );
     }
     console.log("");
-    console.log(`  total chains        : ${merged.chains.length}`);
+    console.log(`  transactions        : ${merged.chains.length} on ${new Set(merged.chains.map((c) => c.chainId)).size} chain(s)  intent=${merged.intent}`);
     console.log(`  signatures needed   : ${merged.chains.length} x ${merged.threshold}`);
     for (const c of merged.chains) {
       console.log(
-        `    ${c.network.padEnd(12)} nonce=${String(c.nonce).padEnd(4)} ` +
+        `    ${c.network.padEnd(12)} nonce=${String(c.nonce).padEnd(4)} ${String(c.intent).padEnd(13)} ` +
           `${c.calls.length} call(s)  ${c.safeTxHash}`,
       );
     }
@@ -1704,15 +1751,20 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
     console.log(`Relayer   : ${OKU_DEPLOYER_EOA}  (needs no permissions, pays all gas)`);
     console.log(`Intent    : ${bundle.intent}`);
 
-    const targets = bundle.chains.filter((c) => !only || only.has(c.network));
+    // Nonce order within a chain is mandatory: a chain carrying two entries
+    // (merged bundles) must run the lower nonce first.
+    const targets = sortForExecution(bundle.chains).filter((c) => !only || only.has(c.network));
+    const executedThisRun = new Set<string>();
     let ok = 0;
     let failed = 0;
     let skipped = 0;
 
     for (const c of targets) {
+      const pos = positionOnChain(bundle.chains, c);
+      const tag = pos.of > 1 ? `${c.network} [tx ${pos.index} of ${pos.of}, nonce ${c.nonce}]` : c.network;
       const chain = byNetwork.get(c.network);
       if (!chain?.rpcUrl) {
-        console.log(`\n=== ${c.network}: skip (NO_RPC)`);
+        console.log(`\n=== ${tag}: skip (NO_RPC)`);
         skipped++;
         continue;
       }
@@ -1723,33 +1775,67 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
         // Integrity: recompute the hash from the stored fields.
         const localHash = hashSafeTx(c.chainId, bundle.safe, tx);
         if (localHash !== c.safeTxHash) {
-          console.log(`\n=== ${c.network}: ✗ bundle integrity failure (hash mismatch)`);
+          console.log(`\n=== ${tag}: ✗ bundle integrity failure (hash mismatch)`);
           failed++;
           continue;
         }
 
         // The Safe nonce must still match, otherwise the signatures are
         // stale -- another transaction has executed in the meantime.
-        const nonceRaw = await withRetry(
-          () =>
-            provider.call({ to: bundle.safe, data: SAFE_IFACE.encodeFunctionData("nonce") }),
-          `${c.network}:safe.nonce()`,
-        );
-        const liveNonce = SAFE_IFACE.decodeFunctionResult("nonce", nonceRaw)[0] as bigint;
-        if (liveNonce !== tx.nonce) {
+        const readNonce = async () =>
+          SAFE_IFACE.decodeFunctionResult(
+            "nonce",
+            await withRetry(
+              () =>
+                provider.call({ to: bundle.safe, data: SAFE_IFACE.encodeFunctionData("nonce") }),
+              `${c.network}:safe.nonce()`,
+            ),
+          )[0] as bigint;
+        let liveNonce = await readNonce();
+        // The previous nonce on this chain was just executed by this run: a
+        // load-balanced RPC can lag the receipt by a block or two.
+        if (liveNonce < tx.nonce && executedThisRun.has(`${c.chainId}:${tx.nonce - 1n}`)) {
+          for (let i = 0; i < 12 && liveNonce < tx.nonce; i++) {
+            await new Promise((r) => setTimeout(r, 5_000));
+            liveNonce = await readNonce();
+          }
+        }
+        if (liveNonce > tx.nonce) {
           console.log(
-            `\n=== ${c.network}: ✗ STALE — Safe nonce is now ${liveNonce}, bundle signed for ` +
+            `\n=== ${tag}: ✗ STALE — Safe nonce is now ${liveNonce}, bundle signed for ` +
               `${tx.nonce}. Rebuild and re-sign.`,
           );
           failed++;
           continue;
+        }
+        // Below the live nonce is fine only when earlier entries of this same
+        // bundle fill the gap: this entry is queued behind them.
+        let queuedBehind: BundleChain[] | undefined;
+        if (liveNonce < tx.nonce) {
+          queuedBehind = predecessorsCovering(bundle.chains, c, liveNonce);
+          if (!queuedBehind) {
+            console.log(
+              `\n=== ${tag}: ✗ Safe nonce is ${liveNonce}, entry is for ${tx.nonce}, and nothing ` +
+                `in this bundle fills the gap. Rebuild and re-sign.`,
+            );
+            failed++;
+            continue;
+          }
+          if (broadcast) {
+            console.log(
+              `\n=== ${tag}: ✗ not sent — queued behind nonce ${queuedBehind.map((q) => q.nonce).join(", ")}, ` +
+                `which has not executed. Fix that entry and re-run; this one stays valid.`,
+            );
+            failed++;
+            continue;
+          }
         }
 
         let sigs = signaturesFor(bundle, c, sidecars);
         if (taskArgs.fromService) {
           const fetched = await fetchServiceSignatures(c, bundle);
           if (fetched.length) {
-            console.log(`\n=== ${c.network}: pulled ${fetched.length} signature(s) from tx service`);
+            console.log(`\n=== ${tag}: pulled ${fetched.length} signature(s) from tx service`);
             const merged = [...sigs];
             const persist: SignatureEntry[] = [];
             for (const f of fetched) {
@@ -1771,7 +1857,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
 
         if (sigs.length < bundle.threshold) {
           console.log(
-            `\n=== ${c.network}: skip — ${sigs.length}/${bundle.threshold} signatures`,
+            `\n=== ${tag}: skip — ${sigs.length}/${bundle.threshold} signatures`,
           );
           skipped++;
           continue;
@@ -1784,7 +1870,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
         for (const s of sigs) {
           const recovered = recoverSafeTxSigner(localHash, s.signature);
           if (!owners.has(recovered)) {
-            console.log(`\n=== ${c.network}: ✗ signature recovers to non-owner ${recovered}`);
+            console.log(`\n=== ${tag}: ✗ signature recovers to non-owner ${recovered}`);
             bad = true;
             break;
           }
@@ -1809,6 +1895,20 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
           packed,
         ]);
 
+        // Cannot be simulated against live state until its predecessors run
+        // (the Safe would reject the nonce). Signatures are verified above;
+        // the fork rehearsal executes the whole sequence.
+        if (queuedBehind) {
+          console.log(
+            `\n=== ${tag}: ✓ [dry run] signatures valid; queued behind nonce ` +
+              `${queuedBehind.map((q) => q.nonce).join(", ")} — simulated only once that executes ` +
+              `(the fork rehearsal runs the sequence) — ${c.calls.length} call(s), ${validated.length} sig(s)`,
+          );
+          c.calls.forEach((call) => console.log(`      ${call.label}`));
+          ok++;
+          continue;
+        }
+
         // Simulate the real execTransaction with the real signatures. This is
         // a complete end-to-end proof: signature checks, threshold, nonce and
         // the inner call all run.
@@ -1820,7 +1920,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
           );
           const [success] = SAFE_IFACE.decodeFunctionResult("execTransaction", res);
           if (!success) {
-            console.log(`\n=== ${c.network}: ✗ execTransaction would return false (inner revert)`);
+            console.log(`\n=== ${tag}: ✗ execTransaction would return false (inner revert)`);
             failed++;
             continue;
           }
@@ -1828,7 +1928,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
           const anyE = e as { data?: string; shortMessage?: string; message?: string };
           const reason = anyE.data ? decodeRevert(anyE.data) : undefined;
           console.log(
-            `\n=== ${c.network}: ✗ simulation failed: ${reason ?? anyE.shortMessage ?? anyE.message}`,
+            `\n=== ${tag}: ✗ simulation failed: ${reason ?? anyE.shortMessage ?? anyE.message}`,
           );
           failed++;
           continue;
@@ -1836,7 +1936,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
 
         if (!broadcast) {
           console.log(
-            `\n=== ${c.network}: ✓ [dry run] would execute — ${c.calls.length} call(s), ` +
+            `\n=== ${tag}: ✓ [dry run] would execute — ${c.calls.length} call(s), ` +
               `${validated.length} sig(s), nonce ${tx.nonce}`,
           );
           c.calls.forEach((call) => console.log(`      ${call.label}`));
@@ -1846,7 +1946,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
 
         const key = resolveDeployerKey(hre, c.network);
         if (!key) {
-          console.log(`\n=== ${c.network}: skip (NO_KEY)`);
+          console.log(`\n=== ${tag}: skip (NO_KEY)`);
           skipped++;
           continue;
         }
@@ -1874,8 +1974,14 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
           `${c.network}:execTransaction`,
         );
         const receipt = await confirmTx(provider, sent.hash);
+        if (receipt && receipt.status !== 1) {
+          console.log(`\n=== ${tag}: ✗ execTransaction reverted [tx ${sent.hash}]`);
+          failed++;
+          continue;
+        }
+        executedThisRun.add(`${c.chainId}:${tx.nonce}`);
         console.log(
-          `\n=== ${c.network}: ✓ executed [tx ${sent.hash}] block ${receipt?.blockNumber}`,
+          `\n=== ${tag}: ✓ executed [tx ${sent.hash}] block ${receipt?.blockNumber}`,
         );
         c.calls.forEach((call) => console.log(`      ${call.label}`));
         ok++;
@@ -1885,7 +1991,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
         // artifact must never be reported as a failure to execute -- the funds
         // have already moved -- hence the isolated catch and the explicit
         // instruction for regenerating it.
-        if (bundle.intent === "sweep" && c.sweep) {
+        if (chainIntent(bundle, c) === "sweep" && c.sweep) {
           try {
             const report = await accountForSweepTx({
               provider,
@@ -1937,7 +2043,7 @@ task("safe:exec", "Broadcast a signed bundle from the hot relayer (DRY RUN unles
         }
       } catch (e) {
         const anyE = e as { shortMessage?: string; message?: string };
-        console.log(`\n=== ${c.network}: ✗ ${anyE.shortMessage ?? anyE.message ?? e}`);
+        console.log(`\n=== ${tag}: ✗ ${anyE.shortMessage ?? anyE.message ?? e}`);
         failed++;
       } finally {
         provider.destroy();
@@ -2116,7 +2222,7 @@ async function bundleProgress(hre: HardhatRuntimeEnvironment, name: string, netw
   console.log("-".repeat(96));
 
   const rows = await mapLimit(
-    bundle.chains.filter((c) => !only || only.has(c.network)),
+    sortForExecution(bundle.chains).filter((c) => !only || only.has(c.network)),
     6,
     async (c) => {
       const valid = new Set<string>();
@@ -2141,14 +2247,21 @@ async function bundleProgress(hre: HardhatRuntimeEnvironment, name: string, netw
           provider.destroy();
         }
       }
+      const known = live !== "?" && live !== "ERR";
+      // Behind the live nonce but queued after earlier entries of this
+      // bundle: as good as ready, it executes right after them.
+      const behind = known && BigInt(live) < BigInt(c.nonce)
+        ? predecessorsCovering(bundle.chains, c, BigInt(live))
+        : undefined;
+      const sigState = valid.size >= bundle.threshold ? "READY" : `needs ${bundle.threshold - valid.size}`;
       const state =
-        live !== "?" && live !== "ERR" && BigInt(live) > BigInt(c.nonce)
+        known && BigInt(live) > BigInt(c.nonce)
           ? "EXECUTED/STALE"
-          : live !== "?" && live !== "ERR" && BigInt(live) < BigInt(c.nonce)
-            ? "WAITING (earlier nonce pending)"
-            : valid.size >= bundle.threshold
-              ? "READY"
-              : `needs ${bundle.threshold - valid.size}`;
+          : known && BigInt(live) < BigInt(c.nonce)
+            ? behind
+              ? `${sigState} (after nonce ${behind.map((b) => b.nonce).join(",")})`
+              : "WAITING (earlier nonce not in bundle)"
+            : sigState;
       return { c, valid, live, state };
     },
   );
@@ -2159,7 +2272,7 @@ async function bundleProgress(hre: HardhatRuntimeEnvironment, name: string, netw
     );
   }
   console.log("-".repeat(96));
-  const ready = rows.filter((r) => r.state === "READY").length;
-  console.log(`${ready}/${rows.length} chain(s) ready to execute`);
+  const ready = rows.filter((r) => r.state.startsWith("READY")).length;
+  console.log(`${ready}/${rows.length} transaction(s) ready to execute`);
   console.log("");
 }

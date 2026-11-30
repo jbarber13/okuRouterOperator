@@ -281,9 +281,22 @@ function fmtUsd(v) {
  * an aid to review, not proof. The authoritative check remains the
  * safeTxHash shown on each row, which every downstream tool re-derives.
  */
+/**
+ * " — tx 1 of 2 (nonce 4)" when a merged bundle carries several transactions
+ * for one chain, so the signer sees they are separate, ordered signatures.
+ */
+function chainSeq(c) {
+  var same = bundle.chains.filter(function (o) { return Number(o.chainId) === Number(c.chainId); });
+  if (same.length < 2) return "";
+  same.sort(function (a, b) { return Number(a.nonce) - Number(b.nonce); });
+  var k = same.indexOf(c) + 1;
+  return '<div class="dim">tx ' + k + " of " + same.length + " · nonce " + esc(c.nonce) +
+    (c.intent ? " · " + esc(c.intent) : "") + "</div>";
+}
+
 function renderSweepPanel() {
   var panel = el("sweepPanel");
-  if (!bundle || bundle.intent !== "sweep") { panel.hidden = true; return; }
+  if (!bundle || (bundle.intent !== "sweep" && bundle.intent !== "mixed")) { panel.hidden = true; return; }
 
   var chains = bundle.chains.filter(function (c) { return c.sweep; });
   if (!chains.length) { panel.hidden = true; return; }
@@ -572,7 +585,7 @@ function renderTable() {
     var canSign = account && v.ok;
     tr.innerHTML =
       "<td>" + (i + 1) + "</td>" +
-      "<td>" + esc(c.network) + "</td>" +
+      "<td>" + esc(c.network) + chainSeq(c) + "</td>" +
       "<td>" + esc(c.chainId) + "</td>" +
       "<td>" + payloadSummary(c, v) + "</td>" +
       '<td class="mono">' + esc(v.view && v.view.hashes ? v.view.hashes.safeTxHash : c.safeTxHash) + "</td>" +

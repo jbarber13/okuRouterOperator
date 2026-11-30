@@ -17,6 +17,10 @@
  *      fields and pre-validated (v=1) signatures. This exercises threshold
  *      enforcement, the nonce, the MultiSendCallOnly delegatecall where the
  *      bundle batches, and the router's onlyOwner gate end to end.
+ *      In a merged ("mixed") bundle where this chain also carries EARLIER
+ *      entries (e.g. a fee sweep at nonce N, whitelist at N+1), those are
+ *      executed first through the same path and must each succeed, so the
+ *      rehearsal proves the whole sequence the relayer will send.
  *   5. Asserts ExecutionSuccess was emitted, the Safe nonce advanced by one,
  *      every added target now reads true, every revoked target (which must be
  *      in the chain's retiredSwapTargets) now reads false, and every other
@@ -42,6 +46,7 @@ import hre from "hardhat";
 import { Interface, getAddress, parseEther, toBeHex, zeroPadValue, concat } from "ethers";
 import type { JsonRpcProvider } from "ethers";
 import { NETWORK_CONFIGS } from "../util/deploymentConfig";
+import { assertChainNonces, chainIntent, sortForExecution } from "../util/bundleNonces";
 
 const BUNDLE_DIR = path.resolve(__dirname, "..", "safe-bundles");
 
@@ -68,6 +73,7 @@ interface BundleChain {
   chainId: number;
   router: string;
   nonce: string;
+  intent?: string;
   calls: BundleCall[];
   tx: {
     to: string; value: string; data: string; operation: number;
@@ -81,8 +87,63 @@ function loadBundle(name: string) {
   const p = path.join(BUNDLE_DIR, `${name}.json`);
   if (!fs.existsSync(p)) throw new Error(`bundle not found: ${p}`);
   const b = JSON.parse(fs.readFileSync(p, "utf8"));
-  if (b.intent !== "swap-targets") throw new Error(`bundle ${name} intent is "${b.intent}", expected "swap-targets"`);
-  return b as { name: string; safe: string; threshold: number; owners: string[]; chains: BundleChain[] };
+  if (b.intent !== "swap-targets" && b.intent !== "mixed") {
+    throw new Error(`bundle ${name} intent is "${b.intent}", expected "swap-targets" or "mixed"`);
+  }
+  assertChainNonces(b.chains);
+  return b as { name: string; intent: string; safe: string; threshold: number; owners: string[]; chains: BundleChain[] };
+}
+
+/** The bundle's swap-targets entries: what this rehearsal is about. */
+function swapEntries(b: { intent: string; chains: BundleChain[] }): BundleChain[] {
+  return b.chains.filter((c) => chainIntent(b, c) === "swap-targets");
+}
+
+/**
+ * Execute one bundle entry through the real Safe path: threshold owners
+ * approveHash, then an unrelated relayer calls execTransaction with
+ * pre-validated (v=1) signatures. Returns the receipt; throws unless the
+ * Safe emitted ExecutionSuccess for this exact safeTxHash.
+ */
+async function execViaApprovals(provider: JsonRpcProvider, safe: string, chain: BundleChain) {
+  const t = chain.tx;
+  const txArgs = [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver];
+  const [hash] = await call(provider, SAFE, safe, "getTransactionHash", [...txArgs, t.nonce]);
+  if (hash !== chain.safeTxHash) throw new Error(`getTransactionHash ${hash} != bundle ${chain.safeTxHash} (nonce ${t.nonce})`);
+  const [owners] = await call(provider, SAFE, safe, "getOwners");
+  const [threshold] = await call(provider, SAFE, safe, "getThreshold");
+  const approvers = (owners as string[]).map(getAddress).slice(0, Number(threshold));
+  for (const o of approvers) {
+    await hre.network.provider.request({ method: "hardhat_impersonateAccount", params: [o] });
+    await hre.network.provider.request({ method: "hardhat_setBalance", params: [o, toBeHex(parseEther("100000"))] });
+    const s = await hre.ethers.getSigner(o);
+    const rc = await (await s.sendTransaction({ to: safe, data: SAFE.encodeFunctionData("approveHash", [hash]) })).wait();
+    if (rc?.status !== 1) throw new Error(`approveHash by ${o} failed`);
+    await hre.network.provider.request({ method: "hardhat_stopImpersonatingAccount", params: [o] });
+  }
+  const sigs = concat(
+    [...approvers]
+      .sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1))
+      .map((o) => concat([zeroPadValue(o, 32), zeroPadValue("0x", 32), "0x01"])),
+  );
+  const [relayer] = await hre.ethers.getSigners();
+  await hre.network.provider.request({ method: "hardhat_setBalance", params: [relayer.address, toBeHex(parseEther("100000"))] });
+  const exec = await relayer.sendTransaction({ to: safe, data: SAFE.encodeFunctionData("execTransaction", [...txArgs, sigs]) });
+  const rc = await exec.wait();
+  if (rc?.status !== 1) throw new Error(`execTransaction reverted (nonce ${t.nonce})`);
+  const okTopic = SAFE.getEvent("ExecutionSuccess")!.topicHash;
+  const failTopic = SAFE.getEvent("ExecutionFailure")!.topicHash;
+  let success = false;
+  for (const log of rc.logs) {
+    if (getAddress(log.address) !== safe) continue;
+    if (log.topics[0] === failTopic) throw new Error(`Safe emitted ExecutionFailure (nonce ${t.nonce})`);
+    if (log.topics[0] === okTopic) {
+      const logged = log.topics.length > 1 ? log.topics[1] : log.data.slice(0, 66);
+      if (logged.toLowerCase() === String(hash).toLowerCase()) success = true;
+    }
+  }
+  if (!success) throw new Error(`no ExecutionSuccess for safeTxHash at nonce ${t.nonce}`);
+  return rc;
 }
 
 /**
@@ -136,8 +197,11 @@ async function call(provider: JsonRpcProvider, iface: Interface, to: string, fn:
 
 async function rehearseOne(bundleName: string, network: string) {
   const bundle = loadBundle(bundleName);
-  const chain = bundle.chains.find((c) => c.network === network);
-  if (!chain) throw new Error(`bundle has no chain ${network}`);
+  const chain = swapEntries(bundle).find((c) => c.network === network);
+  if (!chain) throw new Error(`bundle has no swap-targets entry for ${network}`);
+  const before = sortForExecution(bundle.chains).filter(
+    (c) => c.chainId === chain.chainId && BigInt(c.nonce) < BigInt(chain.nonce),
+  );
   const safe = getAddress(bundle.safe);
   const router = getAddress(chain.router);
   const { add: targets, revoke } = bundledTargets(chain);
@@ -151,6 +215,14 @@ async function rehearseOne(bundleName: string, network: string) {
   const block = await provider.getBlockNumber();
   console.log(`[${network}] forked at block ${block}, chainId ${evmChainId}`);
   if (evmChainId !== chain.chainId) throw new Error(`EVM chainId ${evmChainId} != ${chain.chainId}; set FORK_CHAIN_ID`);
+
+  // ---- earlier entries on this chain, in nonce order ----------------------------
+  for (const p of before) {
+    const [n] = await call(provider, SAFE, safe, "nonce");
+    if (n.toString() !== p.nonce) throw new Error(`Safe nonce ${n} != earlier entry nonce ${p.nonce} (stale bundle)`);
+    const prc = await execViaApprovals(provider, safe, p);
+    console.log(`[${network}] earlier entry nonce ${p.nonce} (${chainIntent(bundle, p)}, ${p.calls.length} call(s)) executed OK, gasUsed ${prc.gasUsed}`);
+  }
 
   // ---- premise --------------------------------------------------------------
   const [owner] = await call(provider, ROUTER, router, "owner");
@@ -183,40 +255,7 @@ async function rehearseOne(bundleName: string, network: string) {
   }
 
   // ---- execute through the real Safe path -----------------------------------
-  const approvers = (owners as string[]).map(getAddress).slice(0, Number(threshold));
-  for (const o of approvers) {
-    await hre.network.provider.request({ method: "hardhat_impersonateAccount", params: [o] });
-    await hre.network.provider.request({ method: "hardhat_setBalance", params: [o, toBeHex(parseEther("100000"))] });
-    const s = await hre.ethers.getSigner(o);
-    const rc = await (await s.sendTransaction({ to: safe, data: SAFE.encodeFunctionData("approveHash", [hash]) })).wait();
-    if (rc?.status !== 1) throw new Error(`approveHash by ${o} failed`);
-    await hre.network.provider.request({ method: "hardhat_stopImpersonatingAccount", params: [o] });
-  }
-  // Pre-validated signatures (v=1, r=owner), sorted ascending by owner.
-  const sigs = concat(
-    [...approvers]
-      .sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1))
-      .map((o) => concat([zeroPadValue(o, 32), zeroPadValue("0x", 32), "0x01"])),
-  );
-  const [relayer] = await hre.ethers.getSigners();
-  await hre.network.provider.request({ method: "hardhat_setBalance", params: [relayer.address, toBeHex(parseEther("100000"))] });
-  const exec = await relayer.sendTransaction({ to: safe, data: SAFE.encodeFunctionData("execTransaction", [...txArgs, sigs]) });
-  const rc = await exec.wait();
-  if (rc?.status !== 1) throw new Error("execTransaction reverted");
-  // Matched by topic, not parseLog: Safe v1.4.1 indexes txHash, earlier
-  // versions do not, and the topic hash is identical either way.
-  const okTopic = SAFE.getEvent("ExecutionSuccess")!.topicHash;
-  const failTopic = SAFE.getEvent("ExecutionFailure")!.topicHash;
-  let success = false;
-  for (const log of rc.logs) {
-    if (getAddress(log.address) !== safe) continue;
-    if (log.topics[0] === failTopic) throw new Error("Safe emitted ExecutionFailure (inner call reverted)");
-    if (log.topics[0] === okTopic) {
-      const logged = log.topics.length > 1 ? log.topics[1] : log.data.slice(0, 66);
-      if (logged.toLowerCase() === String(hash).toLowerCase()) success = true;
-    }
-  }
-  if (!success) throw new Error("no ExecutionSuccess for this safeTxHash");
+  const rc = await execViaApprovals(provider, safe, chain);
 
   // ---- post-state ------------------------------------------------------------
   const [nonceAfter] = await call(provider, SAFE, safe, "nonce");
@@ -253,7 +292,7 @@ async function main() {
   const bundle = loadBundle(bundleName);
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(",").map((s) => s.trim())) : undefined;
   const results: { network: string; ok: boolean; tail: string }[] = [];
-  for (const c of bundle.chains) {
+  for (const c of swapEntries(bundle)) {
     if (only && !only.has(c.network)) continue;
     const r = spawnSync("npx", ["hardhat", "run", __filename], {
       env: { ...process.env, SWAP_NETWORK: c.network, FORK_CHAIN_ID: String(c.chainId) },
@@ -264,6 +303,7 @@ async function main() {
     const ok = r.status === 0 && /\] PASS /.test(out);
     const lines = out.split("\n").filter(Boolean);
     const tail = ok ? lines.find((l) => l.includes("] PASS ")) ?? "" : lines.slice(-6).join("\n    ");
+    for (const l of lines.filter((x) => x.includes("earlier entry nonce"))) console.log(l);
     console.log(ok ? tail : `[${c.network}] FAIL\n    ${tail}`);
     results.push({ network: c.network, ok, tail });
   }

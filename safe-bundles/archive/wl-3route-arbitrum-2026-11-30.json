@@ -1,0 +1,129 @@
+{
+  "name": "wl-3route-arbitrum-2026-11-30",
+  "intent": "swap-targets",
+  "params": {
+    "nonceOffset": 1
+  },
+  "safe": "0x37333A9626E99eC2012F3cC47a062649CF741303",
+  "threshold": 2,
+  "owners": [
+    "0x5348bb6318f5Dc05C4501BA8D9b543666ec772e8",
+    "0x5227a7404631Eb7De411232535E36dE8dad318f0",
+    "0x46e9CF7694535b4Ba5a7ba09f6c54B05CE7A85E3"
+  ],
+  "createdAt": "2026-11-30T17:17:29.151Z",
+  "chains": [
+    {
+      "network": "arbitrum",
+      "chainId": 42161,
+      "router": "0xb1f3a7B816B0681188F54dFa400991B93ADf00ed",
+      "nonce": "5",
+      "intent": "swap-targets",
+      "chainMeta": {
+        "chainName": "Arbitrum",
+        "rpcUrl": "https://arb1.arbitrum.io/rpc",
+        "nativeCurrency": {
+          "name": "Ether",
+          "symbol": "ETH",
+          "decimals": 18
+        },
+        "blockExplorerUrl": "https://arbiscan.io"
+      },
+      "calls": [
+        {
+          "to": "0xb1f3a7B816B0681188F54dFa400991B93ADf00ed",
+          "data": "0x97bbda0e000000000000000000000000333333333c306c76f341028122ae7c90a334d1760000000000000000000000000000000000000000000000000000000000000001",
+          "value": "0",
+          "label": "updateSwapTargets(0x333333333c306C76f341028122ae7c90A334D176, true)  threeroute [threeroute]"
+        }
+      ],
+      "tx": {
+        "to": "0xb1f3a7B816B0681188F54dFa400991B93ADf00ed",
+        "value": "0",
+        "data": "0x97bbda0e000000000000000000000000333333333c306c76f341028122ae7c90a334d1760000000000000000000000000000000000000000000000000000000000000001",
+        "operation": 0,
+        "safeTxGas": "0",
+        "baseGas": "0",
+        "gasPrice": "0",
+        "gasToken": "0x0000000000000000000000000000000000000000",
+        "refundReceiver": "0x0000000000000000000000000000000000000000",
+        "nonce": "5"
+      },
+      "safeTxHash": "0x49c0df2169f439a76a87cca69c2d45812d1d4db26ae0228f8e4a28cab75460b2",
+      "eip712": {
+        "types": {
+          "SafeTx": [
+            {
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "name": "value",
+              "type": "uint256"
+            },
+            {
+              "name": "data",
+              "type": "bytes"
+            },
+            {
+              "name": "operation",
+              "type": "uint8"
+            },
+            {
+              "name": "safeTxGas",
+              "type": "uint256"
+            },
+            {
+              "name": "baseGas",
+              "type": "uint256"
+            },
+            {
+              "name": "gasPrice",
+              "type": "uint256"
+            },
+            {
+              "name": "gasToken",
+              "type": "address"
+            },
+            {
+              "name": "refundReceiver",
+              "type": "address"
+            },
+            {
+              "name": "nonce",
+              "type": "uint256"
+            }
+          ],
+          "EIP712Domain": [
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "verifyingContract",
+              "type": "address"
+            }
+          ]
+        },
+        "domain": {
+          "chainId": "0xa4b1",
+          "verifyingContract": "0x37333a9626e99ec2012f3cc47a062649cf741303"
+        },
+        "primaryType": "SafeTx",
+        "message": {
+          "to": "0xb1f3a7b816b0681188f54dfa400991b93adf00ed",
+          "value": "0",
+          "data": "0x97bbda0e000000000000000000000000333333333c306c76f341028122ae7c90a334d1760000000000000000000000000000000000000000000000000000000000000001",
+          "operation": "0",
+          "safeTxGas": "0",
+          "baseGas": "0",
+          "gasPrice": "0",
+          "gasToken": "0x0000000000000000000000000000000000000000",
+          "refundReceiver": "0x0000000000000000000000000000000000000000",
+          "nonce": "5"
+        }
+      },
+      "signatures": []
+    }
+  ]
+}

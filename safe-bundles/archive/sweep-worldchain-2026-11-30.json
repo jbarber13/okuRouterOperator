@@ -1,0 +1,702 @@
+{
+  "name": "sweep-worldchain-2026-11-30",
+  "intent": "sweep",
+  "params": {
+    "to": "0x7C547b4760feC978a26c76FE451BA3F5B00237C6",
+    "includeEth": true,
+    "feeTokensUpdatedAt": "2026-11-30T17:15:59.837Z",
+    "fullSweepMaxUsd": 0.1,
+    "scanRef": "fee-reports/scans/2026-11-30/17-17-20.json",
+    "scanGeneratedAt": "2026-11-30T17:17:22.218Z",
+    "recipient": "0x7C547b4760feC978a26c76FE451BA3F5B00237C6",
+    "totalUsdNotional": 518.8518626453017,
+    "totalUnpriced": 0,
+    "totalThinUsd": 4.544116452322802,
+    "totalThin": 17
+  },
+  "safe": "0x37333A9626E99eC2012F3cC47a062649CF741303",
+  "threshold": 2,
+  "owners": [
+    "0x5348bb6318f5Dc05C4501BA8D9b543666ec772e8",
+    "0x5227a7404631Eb7De411232535E36dE8dad318f0",
+    "0x46e9CF7694535b4Ba5a7ba09f6c54B05CE7A85E3"
+  ],
+  "createdAt": "2026-11-30T17:17:22.830Z",
+  "chains": [
+    {
+      "network": "worldchain",
+      "chainId": 480,
+      "router": "0xb1f3a7B816B0681188F54dFa400991B93ADf00ed",
+      "nonce": "2",
+      "intent": "sweep",
+      "chainMeta": {
+        "chainName": "World Chain",
+        "rpcUrl": "https://worldchain-mainnet.g.alchemy.com/public",
+        "nativeCurrency": {
+          "name": "Ether",
+          "symbol": "ETH",
+          "decimals": 18
+        },
+        "blockExplorerUrl": "https://worldscan.org"
+      },
+      "calls": [
+        {
+          "to": "0xb1f3a7B816B0681188F54dFa400991B93ADf00ed",
+          "data": "0xccb60e25000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000010000000000000000000000007c547b4760fec978a26c76fe451ba3f5b00237c6000000000000000000000000000000000000000000000000000000000000003a0000000000000000000000000211f8fbfe39988a4de88a4a7ac8b2e538209e9400000000000000000000000003c7054bcb39f7b2e5b2c7acb37583e32d70cfa3000000000000000000000000062ebfd678539a98bc7e90d54f8536b6355af11000000000000000000000000009d4214c03d01f49544c0448dbe3a27f768f2b340000000000000000000000000d07eae5672293430c3b335c2b2afe8f39be7bd70000000000000000000000000dc4f92879b7670e5f4e4e6e3c801d229129d90d000000000000000000000000102d758f688a4c1c5a80b116bd945d445546028200000000000000000000000012e96c2bfea6e835cf8dd38a5834fa61cf7237360000000000000000000000001ae3498f1b417fe31be544b04b711f27ba437bd30000000000000000000000001c60ba0a0ed1019e8eb035e6daf4155a5ce2380b0000000000000000000000002615a94df961278dcbc41fb0a54fec5f10a693ae00000000000000000000000029c7ffed4ef475bf45a407c77525a510e5d50f0f0000000000000000000000002ba918fec90ca7aac5753a2551593470815866e60000000000000000000000002cfc85d8e48f8eab294be644d9e25c30308630030000000000000000000000002f4d788295ba13f7746b3a46fffc17756edd1743000000000000000000000000337e7456b420bd3481e7fa61fa9850343d610d34000000000000000000000000361990637f68f2e52b6e38194330bb3964b0e908000000000000000000000000394d1123dbbbfbdbe1bb0450117cdf06a30e394d0000000000000000000000004200000000000000000000000000000000000006000000000000000000000000446491fd72758e9e142772a67525bd8e1296cc870000000000000000000000004809010926aec940b550d34a46a52739f996d75d0000000000000000000000004d0f53f8810221579627ef6dd4d64ca107b2bef80000000000000000000000004d789d61c379d4951bdceb040a44af076fc84b2f0000000000000000000000004f34c8b3b5fb6d98da888f0fea543d4d9c9f2ebe0000000000000000000000005efa7f371c256c7548539ca54632d7dab68852b100000000000000000000000061d450a098b6a7f69fc4b98ce68198fe59768651000000000000000000000000641149ea4418f7e6638b9696c2aa4b9db2b5dc3b0000000000000000000000006dbb8790006641f1600f88da2f660fd2586195a90000000000000000000000006fb9df9530e302be9dc126363bd7529b807f71670000000000000000000000007047b80cb47527e864029d3cfe1899534dc154020000000000000000000000007077c71b4af70737a08287e279b717dcf64fdc5700000000000000000000000079a02482a880bce3f13e09da970dc34db4cd24d10000000000000000000000007a8892e9687704f7be8c26dfc5e51b6a86c8098b00000000000000000000000084186c5bd6b6b6a728e4e67b38747baabe933dc7000000000000000000000000893e03689f9e668304b5702552a47a305451bda10000000000000000000000008a1d45e102e886510e891d2ec656a708991e2d760000000000000000000000008e500b8fe2caf4332d07fbfb448196e764649f4e000000000000000000000000998e211ecf67e09c53b2d95805d735135ac50a5a0000000000000000000000009a5baa12664c89cfbf5cfcd9d0d4805bdcab29e80000000000000000000000009b8df6e244526ab5f6e6400d331db28c8fdddb55000000000000000000000000a786b581d750cc81953239bc130d169a16f87779000000000000000000000000a9c5d1f2036850e035afad88ef75c550df9dc22e000000000000000000000000ab09a728e53d3d6bc438be95eed46da0bbe7fb38000000000000000000000000ab6cf16e75f51a0464c13817c50d53ad82b1785a000000000000000000000000ad3ee0342cb753c2b39579f9db292a9ae94b153e000000000000000000000000b0505e5a99abd03d94a1169e638b78edfed26ea4000000000000000000000000cd1e32b86953d79a6ac58e813d2ea7a1790cab63000000000000000000000000d007171ecdc9a08b007dff9994e9c620232b98b4000000000000000000000000d55c9869bf65d87ce183ca4f87400f64054804cb000000000000000000000000d76f5faf6888e24d9f04bf92a0c8b921fe4390e0000000000000000000000000db0207bd76d6774aaa247376b7d9e5dd09460843000000000000000000000000dbb7be091f5adddb22ebc7117de52bcc4c93ffb0000000000000000000000000e4d62e62013eaf065fa3f0316384f88559c80889000000000000000000000000ea6562202c8d9f72aa4d8cbd7a44f23e7c02634e000000000000000000000000ec5ab038bc4aa0e76671da61f09aa0e2c5b8709b000000000000000000000000ed49fe44fd4249a09843c2ba4bba7e50beca7113000000000000000000000000ede54d9c024ee80c85ec0a75ed2d8774c7fbac9b000000000000000000000000f3f92a60e6004f3982f0fde0d43602fc0a30a0db",
+          "value": "0",
+          "label": "sweepAll(tokens=[58], includeEth=true, to=0x7C547b4760feC978a26c76FE451BA3F5B00237C6)  [full]"
+        }
+      ],
+      "tx": {
+        "to": "0xb1f3a7B816B0681188F54dFa400991B93ADf00ed",
+        "value": "0",
+        "data": "0xccb60e25000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000010000000000000000000000007c547b4760fec978a26c76fe451ba3f5b00237c6000000000000000000000000000000000000000000000000000000000000003a0000000000000000000000000211f8fbfe39988a4de88a4a7ac8b2e538209e9400000000000000000000000003c7054bcb39f7b2e5b2c7acb37583e32d70cfa3000000000000000000000000062ebfd678539a98bc7e90d54f8536b6355af11000000000000000000000000009d4214c03d01f49544c0448dbe3a27f768f2b340000000000000000000000000d07eae5672293430c3b335c2b2afe8f39be7bd70000000000000000000000000dc4f92879b7670e5f4e4e6e3c801d229129d90d000000000000000000000000102d758f688a4c1c5a80b116bd945d445546028200000000000000000000000012e96c2bfea6e835cf8dd38a5834fa61cf7237360000000000000000000000001ae3498f1b417fe31be544b04b711f27ba437bd30000000000000000000000001c60ba0a0ed1019e8eb035e6daf4155a5ce2380b0000000000000000000000002615a94df961278dcbc41fb0a54fec5f10a693ae00000000000000000000000029c7ffed4ef475bf45a407c77525a510e5d50f0f0000000000000000000000002ba918fec90ca7aac5753a2551593470815866e60000000000000000000000002cfc85d8e48f8eab294be644d9e25c30308630030000000000000000000000002f4d788295ba13f7746b3a46fffc17756edd1743000000000000000000000000337e7456b420bd3481e7fa61fa9850343d610d34000000000000000000000000361990637f68f2e52b6e38194330bb3964b0e908000000000000000000000000394d1123dbbbfbdbe1bb0450117cdf06a30e394d0000000000000000000000004200000000000000000000000000000000000006000000000000000000000000446491fd72758e9e142772a67525bd8e1296cc870000000000000000000000004809010926aec940b550d34a46a52739f996d75d0000000000000000000000004d0f53f8810221579627ef6dd4d64ca107b2bef80000000000000000000000004d789d61c379d4951bdceb040a44af076fc84b2f0000000000000000000000004f34c8b3b5fb6d98da888f0fea543d4d9c9f2ebe0000000000000000000000005efa7f371c256c7548539ca54632d7dab68852b100000000000000000000000061d450a098b6a7f69fc4b98ce68198fe59768651000000000000000000000000641149ea4418f7e6638b9696c2aa4b9db2b5dc3b0000000000000000000000006dbb8790006641f1600f88da2f660fd2586195a90000000000000000000000006fb9df9530e302be9dc126363bd7529b807f71670000000000000000000000007047b80cb47527e864029d3cfe1899534dc154020000000000000000000000007077c71b4af70737a08287e279b717dcf64fdc5700000000000000000000000079a02482a880bce3f13e09da970dc34db4cd24d10000000000000000000000007a8892e9687704f7be8c26dfc5e51b6a86c8098b00000000000000000000000084186c5bd6b6b6a728e4e67b38747baabe933dc7000000000000000000000000893e03689f9e668304b5702552a47a305451bda10000000000000000000000008a1d45e102e886510e891d2ec656a708991e2d760000000000000000000000008e500b8fe2caf4332d07fbfb448196e764649f4e000000000000000000000000998e211ecf67e09c53b2d95805d735135ac50a5a0000000000000000000000009a5baa12664c89cfbf5cfcd9d0d4805bdcab29e80000000000000000000000009b8df6e244526ab5f6e6400d331db28c8fdddb55000000000000000000000000a786b581d750cc81953239bc130d169a16f87779000000000000000000000000a9c5d1f2036850e035afad88ef75c550df9dc22e000000000000000000000000ab09a728e53d3d6bc438be95eed46da0bbe7fb38000000000000000000000000ab6cf16e75f51a0464c13817c50d53ad82b1785a000000000000000000000000ad3ee0342cb753c2b39579f9db292a9ae94b153e000000000000000000000000b0505e5a99abd03d94a1169e638b78edfed26ea4000000000000000000000000cd1e32b86953d79a6ac58e813d2ea7a1790cab63000000000000000000000000d007171ecdc9a08b007dff9994e9c620232b98b4000000000000000000000000d55c9869bf65d87ce183ca4f87400f64054804cb000000000000000000000000d76f5faf6888e24d9f04bf92a0c8b921fe4390e0000000000000000000000000db0207bd76d6774aaa247376b7d9e5dd09460843000000000000000000000000dbb7be091f5adddb22ebc7117de52bcc4c93ffb0000000000000000000000000e4d62e62013eaf065fa3f0316384f88559c80889000000000000000000000000ea6562202c8d9f72aa4d8cbd7a44f23e7c02634e000000000000000000000000ec5ab038bc4aa0e76671da61f09aa0e2c5b8709b000000000000000000000000ed49fe44fd4249a09843c2ba4bba7e50beca7113000000000000000000000000ede54d9c024ee80c85ec0a75ed2d8774c7fbac9b000000000000000000000000f3f92a60e6004f3982f0fde0d43602fc0a30a0db",
+        "operation": 0,
+        "safeTxGas": "0",
+        "baseGas": "0",
+        "gasPrice": "0",
+        "gasToken": "0x0000000000000000000000000000000000000000",
+        "refundReceiver": "0x0000000000000000000000000000000000000000",
+        "nonce": "2"
+      },
+      "safeTxHash": "0x662f06c4799257a1aca693018eb48d7705f88a9404f367407cedb1019bf61df0",
+      "eip712": {
+        "types": {
+          "SafeTx": [
+            {
+              "name": "to",
+              "type": "address"
+            },
+            {
+              "name": "value",
+              "type": "uint256"
+            },
+            {
+              "name": "data",
+              "type": "bytes"
+            },
+            {
+              "name": "operation",
+              "type": "uint8"
+            },
+            {
+              "name": "safeTxGas",
+              "type": "uint256"
+            },
+            {
+              "name": "baseGas",
+              "type": "uint256"
+            },
+            {
+              "name": "gasPrice",
+              "type": "uint256"
+            },
+            {
+              "name": "gasToken",
+              "type": "address"
+            },
+            {
+              "name": "refundReceiver",
+              "type": "address"
+            },
+            {
+              "name": "nonce",
+              "type": "uint256"
+            }
+          ],
+          "EIP712Domain": [
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "verifyingContract",
+              "type": "address"
+            }
+          ]
+        },
+        "domain": {
+          "chainId": "0x1e0",
+          "verifyingContract": "0x37333a9626e99ec2012f3cc47a062649cf741303"
+        },
+        "primaryType": "SafeTx",
+        "message": {
+          "to": "0xb1f3a7b816b0681188f54dfa400991b93adf00ed",
+          "value": "0",
+          "data": "0xccb60e25000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000010000000000000000000000007c547b4760fec978a26c76fe451ba3f5b00237c6000000000000000000000000000000000000000000000000000000000000003a0000000000000000000000000211f8fbfe39988a4de88a4a7ac8b2e538209e9400000000000000000000000003c7054bcb39f7b2e5b2c7acb37583e32d70cfa3000000000000000000000000062ebfd678539a98bc7e90d54f8536b6355af11000000000000000000000000009d4214c03d01f49544c0448dbe3a27f768f2b340000000000000000000000000d07eae5672293430c3b335c2b2afe8f39be7bd70000000000000000000000000dc4f92879b7670e5f4e4e6e3c801d229129d90d000000000000000000000000102d758f688a4c1c5a80b116bd945d445546028200000000000000000000000012e96c2bfea6e835cf8dd38a5834fa61cf7237360000000000000000000000001ae3498f1b417fe31be544b04b711f27ba437bd30000000000000000000000001c60ba0a0ed1019e8eb035e6daf4155a5ce2380b0000000000000000000000002615a94df961278dcbc41fb0a54fec5f10a693ae00000000000000000000000029c7ffed4ef475bf45a407c77525a510e5d50f0f0000000000000000000000002ba918fec90ca7aac5753a2551593470815866e60000000000000000000000002cfc85d8e48f8eab294be644d9e25c30308630030000000000000000000000002f4d788295ba13f7746b3a46fffc17756edd1743000000000000000000000000337e7456b420bd3481e7fa61fa9850343d610d34000000000000000000000000361990637f68f2e52b6e38194330bb3964b0e908000000000000000000000000394d1123dbbbfbdbe1bb0450117cdf06a30e394d0000000000000000000000004200000000000000000000000000000000000006000000000000000000000000446491fd72758e9e142772a67525bd8e1296cc870000000000000000000000004809010926aec940b550d34a46a52739f996d75d0000000000000000000000004d0f53f8810221579627ef6dd4d64ca107b2bef80000000000000000000000004d789d61c379d4951bdceb040a44af076fc84b2f0000000000000000000000004f34c8b3b5fb6d98da888f0fea543d4d9c9f2ebe0000000000000000000000005efa7f371c256c7548539ca54632d7dab68852b100000000000000000000000061d450a098b6a7f69fc4b98ce68198fe59768651000000000000000000000000641149ea4418f7e6638b9696c2aa4b9db2b5dc3b0000000000000000000000006dbb8790006641f1600f88da2f660fd2586195a90000000000000000000000006fb9df9530e302be9dc126363bd7529b807f71670000000000000000000000007047b80cb47527e864029d3cfe1899534dc154020000000000000000000000007077c71b4af70737a08287e279b717dcf64fdc5700000000000000000000000079a02482a880bce3f13e09da970dc34db4cd24d10000000000000000000000007a8892e9687704f7be8c26dfc5e51b6a86c8098b00000000000000000000000084186c5bd6b6b6a728e4e67b38747baabe933dc7000000000000000000000000893e03689f9e668304b5702552a47a305451bda10000000000000000000000008a1d45e102e886510e891d2ec656a708991e2d760000000000000000000000008e500b8fe2caf4332d07fbfb448196e764649f4e000000000000000000000000998e211ecf67e09c53b2d95805d735135ac50a5a0000000000000000000000009a5baa12664c89cfbf5cfcd9d0d4805bdcab29e80000000000000000000000009b8df6e244526ab5f6e6400d331db28c8fdddb55000000000000000000000000a786b581d750cc81953239bc130d169a16f87779000000000000000000000000a9c5d1f2036850e035afad88ef75c550df9dc22e000000000000000000000000ab09a728e53d3d6bc438be95eed46da0bbe7fb38000000000000000000000000ab6cf16e75f51a0464c13817c50d53ad82b1785a000000000000000000000000ad3ee0342cb753c2b39579f9db292a9ae94b153e000000000000000000000000b0505e5a99abd03d94a1169e638b78edfed26ea4000000000000000000000000cd1e32b86953d79a6ac58e813d2ea7a1790cab63000000000000000000000000d007171ecdc9a08b007dff9994e9c620232b98b4000000000000000000000000d55c9869bf65d87ce183ca4f87400f64054804cb000000000000000000000000d76f5faf6888e24d9f04bf92a0c8b921fe4390e0000000000000000000000000db0207bd76d6774aaa247376b7d9e5dd09460843000000000000000000000000dbb7be091f5adddb22ebc7117de52bcc4c93ffb0000000000000000000000000e4d62e62013eaf065fa3f0316384f88559c80889000000000000000000000000ea6562202c8d9f72aa4d8cbd7a44f23e7c02634e000000000000000000000000ec5ab038bc4aa0e76671da61f09aa0e2c5b8709b000000000000000000000000ed49fe44fd4249a09843c2ba4bba7e50beca7113000000000000000000000000ede54d9c024ee80c85ec0a75ed2d8774c7fbac9b000000000000000000000000f3f92a60e6004f3982f0fde0d43602fc0a30a0db",
+          "operation": "0",
+          "safeTxGas": "0",
+          "baseGas": "0",
+          "gasPrice": "0",
+          "gasToken": "0x0000000000000000000000000000000000000000",
+          "refundReceiver": "0x0000000000000000000000000000000000000000",
+          "nonce": "2"
+        }
+      },
+      "signatures": [],
+      "sweep": {
+        "recipient": "0x7C547b4760feC978a26c76FE451BA3F5B00237C6",
+        "includeEth": true,
+        "assets": [
+          {
+            "token": "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+            "symbol": "USDC",
+            "decimals": 6,
+            "amountRaw": "309755970",
+            "amount": "309.75597",
+            "usdValue": 309.6767032769112,
+            "priceSource": "llama:1.00"
+          },
+          {
+            "token": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+            "symbol": "WLD",
+            "decimals": 18,
+            "amountRaw": "320051107193445508943",
+            "amount": "320.051107193445508943",
+            "usdValue": 78.07168059543073,
+            "priceSource": "llama:1.00"
+          },
+          {
+            "token": "0x4200000000000000000000000000000000000006",
+            "symbol": "WETH",
+            "decimals": 18,
+            "amountRaw": "32832292874265488",
+            "amount": "0.032832292874265488",
+            "usdValue": 53.568666093302824,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x03C7054BCB39f7b2e5B2c7AcB37583e32D70Cfa3",
+            "symbol": "WBTC",
+            "decimals": 8,
+            "amountRaw": "75841",
+            "amount": "0.00075841",
+            "usdValue": 44.598409571617736,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x1C60ba0A0eD1019e8Eb035E6daF4155A5cE2380B",
+            "symbol": "EURC",
+            "decimals": 6,
+            "amountRaw": "19030746",
+            "amount": "19.030746",
+            "usdValue": 20.68608900578976,
+            "priceSource": "llama:1.00"
+          },
+          {
+            "token": "0x0DC4F92879B7670e5f4e4e6e3c801D229129D90D",
+            "symbol": "wARS",
+            "decimals": 18,
+            "amountRaw": "18404142156617491594394",
+            "amount": "18404.142156617491594394",
+            "usdValue": 10.619311753707274,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x12E96C2BFEA6E835CF8Dd38a5834fa61Cf723736",
+            "symbol": "uDOGE",
+            "decimals": 18,
+            "amountRaw": "10200515852749352953",
+            "amount": "10.200515852749352953",
+            "usdValue": 0.6724929514958199,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0xcd1E32B86953D79a6AC58e813D2EA7a1790cAb63",
+            "symbol": "ORO",
+            "decimals": 18,
+            "amountRaw": "229854824532164735520",
+            "amount": "229.85482453216473552",
+            "usdValue": 0.4969231159479581,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x2615a94df961278DcbC41Fb0a54fEc5f10a693aE",
+            "symbol": "uXRP",
+            "decimals": 18,
+            "amountRaw": "150770242711715416",
+            "amount": "0.150770242711715416",
+            "usdValue": 0.15393588651248777,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x9B8Df6E244526ab5F6e6400d331DB28C8fdDdb55",
+            "symbol": "uSOL",
+            "decimals": 18,
+            "amountRaw": "213200319114506",
+            "amount": "0.000213200319114506",
+            "usdValue": 0.01606734010459295,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0xb0505e5a99abd03d94a1169e638B78EDfEd26ea4",
+            "symbol": "uSUI",
+            "decimals": 18,
+            "amountRaw": "5018707572748077",
+            "amount": "0.005018707572748077",
+            "usdValue": 0.003619733876767419,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x337E7456B420bD3481e7FA61fA9850343d610d34",
+            "symbol": "wMXN",
+            "decimals": 18,
+            "amountRaw": "6002262692214176",
+            "amount": "0.006002262692214176",
+            "usdValue": 0.00031605883767301735,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x8a1D45e102e886510e891d2Ec656a708991e2D76",
+            "symbol": "wCOP",
+            "decimals": 18,
+            "amountRaw": "230763705891490302",
+            "amount": "0.230763705891490302",
+            "usdValue": 0.00006665058772526068,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x61D450a098b6a7f69fC4b98CE68198fe59768651",
+            "symbol": "wCLP",
+            "decimals": 18,
+            "amountRaw": "44157189658526347",
+            "amount": "0.044157189658526347",
+            "usdValue": 0.000043522483452243104,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x102d758f688a4C1C5a80b116bD945d4455460282",
+            "symbol": "USD₮0",
+            "decimals": 6,
+            "amountRaw": "18",
+            "amount": "0.000018",
+            "usdValue": 0.000017985060369292124,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x4F34c8b3b5FB6D98Da888F0feA543d4d9C9F2eBE",
+            "symbol": "wPEN",
+            "decimals": 18,
+            "amountRaw": "47153878683614",
+            "amount": "0.000047153878683614",
+            "usdValue": 0.000013748678901940804,
+            "priceSource": "llama:0.99"
+          },
+          {
+            "token": "0x7047b80cb47527e864029d3CFe1899534DC15402",
+            "symbol": "BOWSER",
+            "decimals": 9,
+            "amountRaw": "17938758025",
+            "amount": "17.938758025",
+            "usdValue": 0.0000024200747726068647,
+            "priceSource": "gecko:$14k"
+          },
+          {
+            "token": "0xab09A728E53d3d6BC438BE95eeD46Da0Bbe7FB38",
+            "symbol": "SUSHI",
+            "decimals": 18,
+            "amountRaw": "3277271184574447313279793",
+            "amount": "3277271.184574447313279793",
+            "usdValueThin": 2.301801304870623,
+            "priceSource": "gecko:$701"
+          },
+          {
+            "token": "0xEdE54d9c024ee80C85ec0a75eD2d8774c7Fbac9B",
+            "symbol": "WDD",
+            "decimals": 18,
+            "amountRaw": "11998095483094981220518",
+            "amount": "11998.095483094981220518",
+            "usdValueThin": 1.7985261182992138,
+            "priceSource": "gecko:$222"
+          },
+          {
+            "token": "0xF3F92A60e6004f3982F0FdE0d43602fC0a30a0dB",
+            "symbol": "ORB",
+            "decimals": 18,
+            "amountRaw": "3456135972987414349108",
+            "amount": "3456.135972987414349108",
+            "usdValueThin": 0.359167157237804,
+            "priceSource": "gecko:$6k"
+          },
+          {
+            "token": "0x7077C71B4AF70737a08287E279B717Dcf64fdC57",
+            "symbol": "POOL",
+            "decimals": 18,
+            "amountRaw": "1874532849252302195",
+            "amount": "1.874532849252302195",
+            "usdValueThin": 0.06416489567390288,
+            "priceSource": "gecko:$358"
+          },
+          {
+            "token": "0x0211F8fbfE39988a4de88A4A7ac8B2E538209e94",
+            "symbol": "TAPP",
+            "decimals": 18,
+            "amountRaw": "400000000000000000000",
+            "amount": "400.0",
+            "usdValueThin": 0.00809609013346508,
+            "priceSource": "gecko:$44"
+          },
+          {
+            "token": "0xE4D62e62013EaF065Fa3F0316384F88559C80889",
+            "symbol": "LIFE",
+            "decimals": 18,
+            "amountRaw": "661153518511605335370",
+            "amount": "661.15351851160533537",
+            "usdValueThin": 0.005222833284612473,
+            "priceSource": "gecko:$885"
+          },
+          {
+            "token": "0xa9C5d1F2036850e035AFaD88eF75c550Df9DC22E",
+            "symbol": "Mask",
+            "decimals": 18,
+            "amountRaw": "5000000000000000000000000",
+            "amount": "5000000.0",
+            "usdValueThin": 0.003024958146,
+            "priceSource": "gecko:$1"
+          },
+          {
+            "token": "0x4d0f53f8810221579627eF6Dd4d64Ca107b2BEF8",
+            "symbol": "ANI",
+            "decimals": 18,
+            "amountRaw": "2000000000000000000000",
+            "amount": "2000.0",
+            "usdValueThin": 0.001318098124594672,
+            "priceSource": "gecko:$55"
+          },
+          {
+            "token": "0x641149Ea4418F7E6638B9696C2AA4b9DB2B5Dc3B",
+            "symbol": "sparks",
+            "decimals": 18,
+            "amountRaw": "1200000000000000000000",
+            "amount": "1200.0",
+            "usdValueThin": 0.001233022556486616,
+            "priceSource": "gecko:$4"
+          },
+          {
+            "token": "0x6fb9DF9530E302BE9Dc126363Bd7529b807f7167",
+            "symbol": "FOOTBALL",
+            "decimals": 18,
+            "amountRaw": "193723934828540599941",
+            "amount": "193.723934828540599941",
+            "usdValueThin": 0.001016894744490053,
+            "priceSource": "gecko:$520"
+          },
+          {
+            "token": "0xAB6cF16e75f51a0464C13817c50d53AD82b1785A",
+            "symbol": "STO",
+            "decimals": 18,
+            "amountRaw": "10000000000000000000000",
+            "amount": "10000.0",
+            "usdValueThin": 0.0002522020181,
+            "priceSource": "gecko:$2"
+          },
+          {
+            "token": "0xdBB7bE091f5aDddb22ebC7117De52bcc4c93FFb0",
+            "symbol": "FRUIT",
+            "decimals": 18,
+            "amountRaw": "110227217941198089",
+            "amount": "0.110227217941198089",
+            "usdValueThin": 0.00009907240260346454,
+            "priceSource": "gecko:$5k"
+          },
+          {
+            "token": "0x6dBb8790006641F1600F88da2f660Fd2586195a9",
+            "symbol": "Grass",
+            "decimals": 18,
+            "amountRaw": "1000000000000000000000",
+            "amount": "1000.0",
+            "usdValueThin": 0.0000947082262,
+            "priceSource": "gecko:$2"
+          },
+          {
+            "token": "0x2ba918fec90Ca7AaC5753a2551593470815866e6",
+            "symbol": "DIAMANTE",
+            "decimals": 18,
+            "amountRaw": "6931091978044860",
+            "amount": "0.00693109197804486",
+            "usdValueThin": 0.00006440271350943971,
+            "priceSource": "gecko:$2k"
+          },
+          {
+            "token": "0x8e500B8fE2cAF4332D07FbFB448196e764649F4E",
+            "symbol": "WARMY",
+            "decimals": 18,
+            "amountRaw": "6400000000000000000",
+            "amount": "6.4",
+            "usdValueThin": 0.00001819123315314573,
+            "priceSource": "gecko:$574"
+          },
+          {
+            "token": "0xD55c9869bf65D87ce183CA4f87400f64054804cb",
+            "symbol": "WFUND",
+            "decimals": 18,
+            "amountRaw": "6025488189709224633",
+            "amount": "6.025488189709224633",
+            "usdValueThin": 0.00001385156424806394,
+            "priceSource": "gecko:$138"
+          },
+          {
+            "token": "0x062EBfD678539a98bC7e90d54F8536B6355AF110",
+            "symbol": "LOC",
+            "decimals": 18,
+            "amountRaw": "22327638196427716193",
+            "amount": "22.327638196427716193",
+            "usdValueThin": 0.0000026510937946912425,
+            "priceSource": "gecko:$0"
+          },
+          {
+            "token": "native",
+            "symbol": "ETH",
+            "decimals": 18,
+            "amountRaw": "176210856992407",
+            "amount": "0.000176210856992407",
+            "usdValue": 0.2875029348815213,
+            "priceSource": "llama:0.99"
+          }
+        ],
+        "usdNotional": 518.8518626453017,
+        "unpricedCount": 0,
+        "thinUsd": 4.544116452322802,
+        "thinCount": 17,
+        "mode": "full",
+        "modeReason": "auto: $0.0004 for 24 empty entries <= $0.10",
+        "extraUsd": 0.0003798745191287619,
+        "gasEstimate": "1392509",
+        "tokens": [
+          {
+            "token": "0x0211F8fbfE39988a4de88A4A7ac8B2E538209e94",
+            "symbol": "TAPP"
+          },
+          {
+            "token": "0x03C7054BCB39f7b2e5B2c7AcB37583e32D70Cfa3",
+            "symbol": "WBTC"
+          },
+          {
+            "token": "0x062EBfD678539a98bC7e90d54F8536B6355AF110",
+            "symbol": "LOC"
+          },
+          {
+            "token": "0x09D4214C03D01F49544C0448DBE3A27f768F2b34",
+            "symbol": "rUSD"
+          },
+          {
+            "token": "0x0D07eaE5672293430C3b335C2b2afE8f39Be7Bd7",
+            "symbol": "GOLD"
+          },
+          {
+            "token": "0x0DC4F92879B7670e5f4e4e6e3c801D229129D90D",
+            "symbol": "wARS"
+          },
+          {
+            "token": "0x102d758f688a4C1C5a80b116bD945d4455460282",
+            "symbol": "USD₮0"
+          },
+          {
+            "token": "0x12E96C2BFEA6E835CF8Dd38a5834fa61Cf723736",
+            "symbol": "uDOGE"
+          },
+          {
+            "token": "0x1aE3498f1B417fe31BE544B04B711F27Ba437bd3",
+            "symbol": "PUF"
+          },
+          {
+            "token": "0x1C60ba0A0eD1019e8Eb035E6daF4155A5cE2380B",
+            "symbol": "EURC"
+          },
+          {
+            "token": "0x2615a94df961278DcbC41Fb0a54fEc5f10a693aE",
+            "symbol": "uXRP"
+          },
+          {
+            "token": "0x29C7FFed4EF475bF45a407C77525A510e5D50f0F",
+            "symbol": "wCRED"
+          },
+          {
+            "token": "0x2ba918fec90Ca7AaC5753a2551593470815866e6",
+            "symbol": "DIAMANTE"
+          },
+          {
+            "token": "0x2cFc85d8E48F8EAB294be644d9E25C3030863003",
+            "symbol": "WLD"
+          },
+          {
+            "token": "0x2F4d788295ba13f7746b3A46FFFC17756EDd1743",
+            "symbol": "DC"
+          },
+          {
+            "token": "0x337E7456B420bD3481e7FA61fA9850343d610d34",
+            "symbol": "wMXN"
+          },
+          {
+            "token": "0x361990637F68f2E52B6E38194330BB3964B0E908",
+            "symbol": "EGG"
+          },
+          {
+            "token": "0x394d1123dBbbFBDbe1Bb0450117CdF06a30e394d",
+            "symbol": "WLD Pi"
+          },
+          {
+            "token": "0x4200000000000000000000000000000000000006",
+            "symbol": "WETH"
+          },
+          {
+            "token": "0x446491Fd72758e9e142772a67525Bd8e1296Cc87",
+            "symbol": "B0LT"
+          },
+          {
+            "token": "0x4809010926aec940b550D34a46A52739f996D75D",
+            "symbol": "wsrUSD"
+          },
+          {
+            "token": "0x4d0f53f8810221579627eF6Dd4d64Ca107b2BEF8",
+            "symbol": "ANI"
+          },
+          {
+            "token": "0x4D789d61c379d4951bdCeb040a44Af076fC84b2f",
+            "symbol": "OPEN"
+          },
+          {
+            "token": "0x4F34c8b3b5FB6D98Da888F0feA543d4d9C9F2eBE",
+            "symbol": "wPEN"
+          },
+          {
+            "token": "0x5EFA7f371c256c7548539ca54632D7dab68852b1",
+            "symbol": "ATC"
+          },
+          {
+            "token": "0x61D450a098b6a7f69fC4b98CE68198fe59768651",
+            "symbol": "wCLP"
+          },
+          {
+            "token": "0x641149Ea4418F7E6638B9696C2AA4b9DB2B5Dc3B",
+            "symbol": "sparks"
+          },
+          {
+            "token": "0x6dBb8790006641F1600F88da2f660Fd2586195a9",
+            "symbol": "Grass"
+          },
+          {
+            "token": "0x6fb9DF9530E302BE9Dc126363Bd7529b807f7167",
+            "symbol": "FOOTBALL"
+          },
+          {
+            "token": "0x7047b80cb47527e864029d3CFe1899534DC15402",
+            "symbol": "BOWSER"
+          },
+          {
+            "token": "0x7077C71B4AF70737a08287E279B717Dcf64fdC57",
+            "symbol": "POOL"
+          },
+          {
+            "token": "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
+            "symbol": "USDC"
+          },
+          {
+            "token": "0x7a8892E9687704F7BE8C26dfC5e51B6A86c8098B",
+            "symbol": "BILLBOARD"
+          },
+          {
+            "token": "0x84186c5BD6B6b6A728E4e67b38747BaAbe933dC7",
+            "symbol": "Aster"
+          },
+          {
+            "token": "0x893e03689F9e668304b5702552a47A305451bdA1",
+            "symbol": "WLDM"
+          },
+          {
+            "token": "0x8a1D45e102e886510e891d2Ec656a708991e2D76",
+            "symbol": "wCOP"
+          },
+          {
+            "token": "0x8e500B8fE2cAF4332D07FbFB448196e764649F4E",
+            "symbol": "WARMY"
+          },
+          {
+            "token": "0x998e211ECf67E09C53b2D95805d735135ac50A5a",
+            "symbol": "EGG"
+          },
+          {
+            "token": "0x9a5baA12664c89cFbF5cFcD9d0D4805bDcAB29E8",
+            "symbol": "OMNI"
+          },
+          {
+            "token": "0x9B8Df6E244526ab5F6e6400d331DB28C8fdDdb55",
+            "symbol": "uSOL"
+          },
+          {
+            "token": "0xa786B581D750cC81953239BC130d169a16F87779",
+            "symbol": "STREAK"
+          },
+          {
+            "token": "0xa9C5d1F2036850e035AFaD88eF75c550Df9DC22E",
+            "symbol": "Mask"
+          },
+          {
+            "token": "0xab09A728E53d3d6BC438BE95eeD46Da0Bbe7FB38",
+            "symbol": "SUSHI"
+          },
+          {
+            "token": "0xAB6cF16e75f51a0464C13817c50d53AD82b1785A",
+            "symbol": "STO"
+          },
+          {
+            "token": "0xAD3eE0342CB753C2B39579F9dB292A9Ae94b153E",
+            "symbol": "GEMS"
+          },
+          {
+            "token": "0xb0505e5a99abd03d94a1169e638B78EDfEd26ea4",
+            "symbol": "uSUI"
+          },
+          {
+            "token": "0xcd1E32B86953D79a6AC58e813D2EA7a1790cAb63",
+            "symbol": "ORO"
+          },
+          {
+            "token": "0xd007171ecDC9a08B007dFf9994e9c620232b98B4",
+            "symbol": "GOLD"
+          },
+          {
+            "token": "0xD55c9869bf65D87ce183CA4f87400f64054804cb",
+            "symbol": "WFUND"
+          },
+          {
+            "token": "0xD76f5Faf6888e24D9F04Bf92a0c8B921FE4390e0",
+            "symbol": "wBRL"
+          },
+          {
+            "token": "0xDB0207bD76d6774aAa247376B7d9E5Dd09460843",
+            "symbol": "Pi"
+          },
+          {
+            "token": "0xdBB7bE091f5aDddb22ebC7117De52bcc4c93FFb0",
+            "symbol": "FRUIT"
+          },
+          {
+            "token": "0xE4D62e62013EaF065Fa3F0316384F88559C80889",
+            "symbol": "LIFE"
+          },
+          {
+            "token": "0xea6562202c8d9f72aA4d8CBd7a44f23e7c02634E",
+            "symbol": "ATC"
+          },
+          {
+            "token": "0xEC5aB038bC4Aa0e76671DA61f09AA0e2c5b8709b",
+            "symbol": "MINI"
+          },
+          {
+            "token": "0xED49fE44fD4249A09843C2Ba4bba7e50BECa7113",
+            "symbol": "DNA"
+          },
+          {
+            "token": "0xEdE54d9c024ee80C85ec0a75eD2d8774c7Fbac9B",
+            "symbol": "WDD"
+          },
+          {
+            "token": "0xF3F92A60e6004f3982F0FdE0d43602fC0a30a0dB",
+            "symbol": "ORB"
+          }
+        ]
+      }
+    }
+  ]
+}
