@@ -1,0 +1,65 @@
+{
+  "kind": "oku-fee-sweep",
+  "schemaVersion": 1,
+  "mode": "execution",
+  "bundle": "ops-2026-11-30",
+  "network": "boba",
+  "chainId": 288,
+  "router": "0x7bf7770Ecd4fd573C32272Ef80c8818A8E8e289A",
+  "safe": "0x37333A9626E99eC2012F3cC47a062649CF741303",
+  "recipient": "0x7C547b4760feC978a26c76FE451BA3F5B00237C6",
+  "date": "2026-11-30",
+  "isoWeek": "2026-W49",
+  "generatedAt": "2026-11-30T18:35:26.424Z",
+  "execution": {
+    "txHash": "0xadc3e262790d75228db02917fe7ce4669e97787220eaf37a8fa930d5123da85f",
+    "blockNumber": 42529442,
+    "blockTimestamp": "2026-11-30T18:35:25.000Z",
+    "relayer": "0x3CB68a6762041aA05E762814A8791CA9d98E79A0",
+    "safeNonce": "2",
+    "safeTxHash": "0x3e07a8aa3ae9d97622a4cdeaae0f30b311c236958420e0825a310a2c7c792be3",
+    "signers": [
+      "0x46e9CF7694535b4Ba5a7ba09f6c54B05CE7A85E3",
+      "0x5348bb6318f5Dc05C4501BA8D9b543666ec772e8"
+    ],
+    "gasUsed": "140217",
+    "effectiveGasPrice": "1000252",
+    "gasCostWei": "140252334684",
+    "gasCostNative": "0.000000140252334684",
+    "gasCostUsd": 0.00022874877898698334,
+    "status": "success"
+  },
+  "assets": [
+    {
+      "token": "native",
+      "symbol": "ETH",
+      "decimals": 18,
+      "amountRaw": "29905700000000000",
+      "amount": "0.0299057",
+      "eventAmountRaw": "29905700000000000",
+      "routerBalanceBefore": "29905700000000000",
+      "routerBalanceAfter": "0",
+      "recipientBalanceBefore": "0",
+      "recipientBalanceAfter": "29905700000000000",
+      "recipientDeltaRaw": "29905700000000000",
+      "deltaMatchesEvent": true,
+      "usdPrice": 1630.98018655,
+      "usdValue": 48.77560416490834,
+      "priceTier": "firm",
+      "priceSource": "llama-historical@1796063716"
+    }
+  ],
+  "totals": {
+    "assetCount": 1,
+    "usdNotional": 48.77560416490834,
+    "unpricedCount": 0,
+    "nativeUsdPrice": 1630.98018655
+  },
+  "reconciliation": {
+    "allRouterBalancesZero": true,
+    "eventsMatchBalanceDeltas": true,
+    "residuals": [],
+    "discrepancies": []
+  },
+  "warnings": []
+}

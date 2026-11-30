@@ -1,0 +1,65 @@
+{
+  "kind": "oku-fee-sweep",
+  "schemaVersion": 1,
+  "mode": "execution",
+  "bundle": "ops-2026-11-30",
+  "network": "pharos",
+  "chainId": 1672,
+  "router": "0xb1f3a7B816B0681188F54dFa400991B93ADf00ed",
+  "safe": "0x37333A9626E99eC2012F3cC47a062649CF741303",
+  "recipient": "0x7C547b4760feC978a26c76FE451BA3F5B00237C6",
+  "date": "2026-11-30",
+  "isoWeek": "2026-W49",
+  "generatedAt": "2026-11-30T18:36:06.450Z",
+  "execution": {
+    "txHash": "0x490ceae4101d3d9eea1b0df6c4eb801835ab562e3b29e0b5ff54fab48b6cf730",
+    "blockNumber": 24479224,
+    "blockTimestamp": "2026-11-30T18:36:03.000Z",
+    "relayer": "0x3CB68a6762041aA05E762814A8791CA9d98E79A0",
+    "safeNonce": "3",
+    "safeTxHash": "0xb98fd9e44bc7c1e868779180f31e55c18dc0d5ce41e54035f7a785c1553c33bc",
+    "signers": [
+      "0x46e9CF7694535b4Ba5a7ba09f6c54B05CE7A85E3",
+      "0x5348bb6318f5Dc05C4501BA8D9b543666ec772e8"
+    ],
+    "gasUsed": "103389",
+    "effectiveGasPrice": "10000000000",
+    "gasCostWei": "1033890000000000",
+    "gasCostNative": "0.00103389",
+    "gasCostUsd": 0.0006625217448949802,
+    "status": "success"
+  },
+  "assets": [
+    {
+      "token": "native",
+      "symbol": "PROS",
+      "decimals": 18,
+      "amountRaw": "701630188023201811",
+      "amount": "0.701630188023201811",
+      "eventAmountRaw": "701630188023201811",
+      "routerBalanceBefore": "701630188023201811",
+      "routerBalanceAfter": "0",
+      "recipientBalanceBefore": "4681958159237368052",
+      "recipientBalanceAfter": "5383588347260569863",
+      "recipientDeltaRaw": "701630188023201811",
+      "deltaMatchesEvent": true,
+      "usdPrice": 0.640804867921133,
+      "usdValue": 0.44960803996568754,
+      "priceTier": "firm",
+      "priceSource": "llama-historical@1796062983"
+    }
+  ],
+  "totals": {
+    "assetCount": 1,
+    "usdNotional": 0.44960803996568754,
+    "unpricedCount": 0,
+    "nativeUsdPrice": 0.640804867921133
+  },
+  "reconciliation": {
+    "allRouterBalancesZero": true,
+    "eventsMatchBalanceDeltas": true,
+    "residuals": [],
+    "discrepancies": []
+  },
+  "warnings": []
+}
