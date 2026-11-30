@@ -12,9 +12,10 @@
   control, it is a bug.
 
   The guarantees that actually matter are structural, not policy-based:
-    * the source contains no fetch(), XMLHttpRequest, WebSocket or dynamic
-      import -- verifiable by grep, and asserted by
-      `npm run check:sign-page`
+    * the source contains no XMLHttpRequest, WebSocket or dynamic import,
+      and fetch() only reaches same-origin paths (bundle autoload, the local
+      /api/signature autosave and the /api/signatures disk-state read) --
+      verifiable by grep, and asserted by `npm run check:sign-page`
     * the only wallet method it ever calls that changes state is
       eth_signTypedData_v4; there is no eth_sendTransaction anywhere
     * it never reads, stores or transmits a key
@@ -50,9 +51,11 @@
       eth_signTypedData_v4. A signature is an authorization, not an action;
       nothing happens until `safe:exec` relays it.
     * It NEVER sees or asks for a private key or seed phrase.
-    * Its only network requests are same-origin: the bundle autoload and the
-      local /api/signature autosave (asserted by check.js). All chain access
-      happens inside the wallet extension.
+    * Its only network requests are same-origin: the bundle autoload, the
+      local /api/signature autosave, and /api/signatures, which reports what
+      is actually on disk so the page can resend anything a stopped server
+      missed (asserted by check.js). All chain access happens inside the
+      wallet extension.
     * It has NO dependencies and no build step -- nothing to supply-chain.
     * Every signature it emits is re-verified downstream:
       `safe:sign --import` recovers the signer and rejects anything that does
@@ -215,10 +218,21 @@
 
 var bundle = null;
 var account = null;
-var results = [];       // { safeTxHash, signer, signature, network }
-var remoteOk = null;    // null = unknown, true = last save hit disk, false = not
-var savedOnDisk = 0;    // count reported by the server
-var diskFile = null;    // where the server is writing
+var results = [];       // { safeTxHash, signer, signature, network, lastError? }
+
+/*
+ * What the local server says is on disk. The page never trusts its own memory
+ * for "saved": a signature counts as saved only once the server has reported
+ * it in the signer's sidecar, either in a POST response or in a GET of
+ * /api/signatures. Each chain's `signedBy` is refreshed from that GET, so
+ * hasSignedAlready() means "on disk".
+ */
+var server = {
+  reachable: null,      // null = not asked yet, true/false = last request
+  file: null,           // sidecar path for the connected account
+  lastError: null,      // last server-side (5xx) error, if any
+  syncedAt: null,       // Date of the last successful GET
+};
 
 function el(id) { return document.getElementById(id); }
 function log(msg, cls) {
@@ -257,6 +271,10 @@ function adoptBundle(obj, source) {
   updateButtons();
   log('loaded bundle "' + bundle.name + '" with ' + bundle.chains.length +
       " chain(s) from " + source);
+  if (account) {
+    restoreLocal();
+    syncWithServer("bundle loaded");
+  }
   return true;
 }
 
@@ -576,12 +594,7 @@ function renderTable() {
   bundle.chains.forEach(function (c, i) {
     var v = verified[i] || { ok: false, errors: ["not verified"], view: {} };
     var tr = document.createElement("tr");
-    var already = account && hasSignedAlready(c, account);
-    var have = results.some(function (r) { return eq(r.safeTxHash, c.safeTxHash); });
-    var status = !v.ok ? '<span class="bad">✗ refused</span>'
-               : have ? '<span class="ok">signed now</span>'
-               : already ? '<span class="dim">already signed</span>'
-               : '<span class="dim">✓ verified · pending</span>';
+    var status = !v.ok ? '<span class="bad">✗ refused</span>' : rowStatus(c);
     var canSign = account && v.ok;
     tr.innerHTML =
       "<td>" + (i + 1) + "</td>" +
@@ -624,6 +637,66 @@ function hasSignedAlready(c, who) {
   if (!who) return false;
   if ((c.signedBy || []).some(function (a) { return eq(a, who); })) return true;
   return (c.signatures || []).some(function (s) { return eq(s.signer, who); });
+}
+
+function chainFor(hash) {
+  if (!bundle) return null;
+  return bundle.chains.find(function (c) { return eq(c.safeTxHash, hash); }) || null;
+}
+
+/** The signature this browser holds for `c` from `who`, if any. */
+function localFor(c, who) {
+  if (!who) return null;
+  return results.find(function (r) {
+    return eq(r.safeTxHash, c.safeTxHash) && eq(r.signer, who);
+  }) || null;
+}
+
+/** Is this browser-held record confirmed on disk by the server? */
+function isOnDisk(r) {
+  var c = chainFor(r.safeTxHash);
+  return !!(c && hasSignedAlready(c, r.signer));
+}
+
+/** Browser-held signatures the server has not confirmed are on disk. */
+function unsavedRecords() {
+  return results.filter(function (r) { return !isOnDisk(r); });
+}
+
+/** Mark `who` as on disk for `hash` after the server confirms a save. */
+function markOnDisk(hash, who) {
+  var c = chainFor(hash);
+  if (!c) return;
+  c.signedBy = c.signedBy || [];
+  if (!c.signedBy.some(function (a) { return eq(a, who); })) c.signedBy.push(who);
+}
+
+function rowStatus(c) {
+  if (!account) {
+    return '<span class="dim">✓ verified · pending</span>';
+  }
+  var mine = localFor(c, account);
+  if (hasSignedAlready(c, account)) {
+    return mine ? '<span class="ok">signed · saved ✓</span>'
+                : '<span class="ok">already signed · on disk ✓</span>';
+  }
+  if (mine) {
+    if (mine.lastError) {
+      return '<span class="bad">signed · NOT saved to disk</span><br><span class="dim">' +
+             esc(mine.lastError) + "</span>";
+    }
+    return '<span class="warn">signed · NOT saved to disk' +
+           (server.reachable === false ? " (server offline, retrying)" : " (retrying)") +
+           "</span>";
+  }
+  return '<span class="dim">✓ verified · pending</span>';
+}
+
+function refreshRow(c) {
+  var i = bundle.chains.indexOf(c);
+  if (i < 0) return;
+  if (verified[i] && !verified[i].ok) return;
+  setStatus(i, rowStatus(c));
 }
 
 function setStatus(i, html) {
@@ -756,26 +829,43 @@ async function connect() {
   provider = provider || providers[Number(pick.value || 0)].provider;
 
   var accts = await provider.request({ method: "eth_requestAccounts" });
-  account = accts && accts[0];
-  el("acct").textContent = account || "not connected";
-  refreshOwnerState();
-  renderTable();
-  restoreLocal();
-  updateButtons();
-  log("connected as " + account + " via " +
+  log("connected as " + (accts && accts[0]) + " via " +
       (providers.find(function (p) { return p.provider === provider; }) || {}).label);
+  setAccount(accts && accts[0]);
 
-  if (provider.on) {
+  if (provider.on && !listenersFor.has(provider)) {
+    listenersFor.add(provider);
     provider.on("accountsChanged", function (a) {
-      account = a && a[0];
-      el("acct").textContent = account || "not connected";
-      refreshOwnerState(); renderTable(); updateButtons();
-      log("account changed to " + account, "warn");
+      log("account changed to " + (a && a[0]), "warn");
+      setAccount(a && a[0]);
     });
     provider.on("chainChanged", function (id) {
       log("wallet switched to chainId " + parseInt(id, 16));
     });
   }
+}
+
+/* Providers we have already attached listeners to (connect() can re-run). */
+var listenersFor = new Set();
+
+/**
+ * Switch the page to `addr`. Signatures are per signer, so the in-memory set
+ * is reloaded from that account's localStorage and reconciled against disk,
+ * rather than carrying the previous account's records over.
+ */
+function setAccount(addr) {
+  var changed = !eq(addr || "", account || "");
+  account = addr || null;
+  el("acct").textContent = account || "not connected";
+  if (changed) {
+    results = [];
+    server.file = null;
+  }
+  refreshOwnerState();
+  restoreLocal();
+  renderTable();
+  updateButtons();
+  syncWithServer("wallet connected");
 }
 
 function refreshOwnerState() {
@@ -791,26 +881,54 @@ function updateButtons() {
   var ready = !!(bundle && account);
   el("signAll").disabled = !ready;
   el("download").disabled = results.length === 0;
-  el("progress").textContent = results.length
-    ? results.length + " signature(s) this session" : "";
+
+  var n = counts();
+  el("progress").textContent = account && bundle
+    ? n.onDisk + "/" + n.total + " saved to disk" +
+      (n.unsaved ? " · " + n.unsaved + " signed but NOT on disk" : "") +
+      " · " + n.remaining + " to sign"
+    : "";
 
   var p = el("persist");
-  if (!results.length) {
-    p.innerHTML = location.protocol === "file:"
-      ? '<span class="warn">file:// — autosave to disk is unavailable. ' +
-        'Serve with <code>npm run sign-page</code>, or remember to Download.</span>'
-      : "autosave: signatures are written to disk as each one is produced";
+  var file = "<code>" + esc(server.file || "safe-bundles/…") + "</code>";
+  var allUnsaved = n.unsaved + n.otherUnsaved;
+  if (location.protocol === "file:") {
+    p.innerHTML = '<span class="warn">file:// — autosave to disk is unavailable. ' +
+      "Serve with <code>npm run sign-page</code>, or remember to Download." +
+      (results.length ? " <b>" + results.length + " signature(s) are only in this browser.</b>" : "") +
+      "</span>";
     return;
   }
-  if (remoteOk === true) {
-    p.innerHTML = '<span class="ok">✓ autosaved to disk</span> — ' +
-      esc(savedOnDisk) + " signature(s) in <code>" + esc(diskFile || "safe-bundles/…") + "</code>" +
-      ' &nbsp;<span class="dim">(Download is optional)</span>';
-  } else {
-    p.innerHTML = '<span class="bad">⚠ NOT saved to disk</span> — ' + results.length +
-      " signature(s) exist only in this tab and in this browser's storage. " +
-      "<b>Use Download before closing.</b>";
+  if (!account) {
+    p.innerHTML = "autosave: signatures are written to disk as each one is produced";
+    return;
   }
+  if (server.reachable === false) {
+    p.innerHTML = '<span class="bad">⚠ local server unreachable</span> — ' +
+      (allUnsaved
+        ? allUnsaved + " signature(s) NOT saved to disk; they are held in this browser and " +
+          "will be resent automatically once <code>npm run sign-page</code> is running again. " +
+          "<b>Download now if you are about to close this tab.</b>"
+        : "nothing unsaved. Restart <code>npm run sign-page</code> before signing more.") +
+      ' <span class="dim">(retrying every ' + (SYNC_INTERVAL_MS / 1000) + "s)</span>";
+    return;
+  }
+  if (server.lastError) {
+    p.innerHTML = '<span class="bad">⚠ server error</span> — ' + esc(server.lastError) +
+      (allUnsaved ? " — " + allUnsaved + " signature(s) NOT saved to disk. <b>Use Download.</b>" : "");
+    return;
+  }
+  if (allUnsaved) {
+    p.innerHTML = '<span class="bad">⚠ ' + allUnsaved + " signature(s) NOT saved to disk</span>" +
+      " — held in this browser only. See the rows marked below; " +
+      "<b>use Download before closing.</b>";
+    return;
+  }
+  p.innerHTML = server.reachable
+    ? '<span class="ok">✓ on disk</span> — ' + n.onDisk + " signature(s) from this account in " + file +
+      (server.syncedAt ? ' <span class="dim">(checked ' +
+        server.syncedAt.toTimeString().slice(0, 8) + ")</span>" : "")
+    : "autosave: signatures are written to disk as each one is produced";
 }
 
 /**
@@ -881,12 +999,23 @@ async function signOne(i) {
   await ensureConnected();
   var c = bundle.chains[i];
   if (hasSignedAlready(c, account)) {
-    log(c.network + ": already signed by " + account + ", skipping");
-    return;
+    log(c.network + ": already signed by " + account + " and on disk, skipping");
+    return "skipped";
   }
-  if (results.some(function (r) { return eq(r.safeTxHash, c.safeTxHash); })) {
-    log(c.network + ": already signed in this session, skipping");
-    return;
+  // Signed earlier but never confirmed on disk (e.g. the server was down):
+  // resend the signature we already hold. Never ask the device again for a
+  // signature that exists.
+  var held = localFor(c, account);
+  if (held) {
+    var st = await persistRemote(held);
+    refreshRow(c);
+    updateButtons();
+    if (st !== "saved") {
+      throw new Error(c.network + ": signature exists in this browser but could not be " +
+        "saved to disk (" + (held.lastError || server.lastError || "server unreachable") + ")");
+    }
+    log(c.network + ": resent the existing signature — now on disk ✓", "ok");
+    return "resent";
   }
   // Re-verify immediately before the wallet sees the payload. Refusal here is
   // the page's core guarantee: it will not ask a device to sign anything whose
@@ -942,53 +1071,96 @@ async function signOne(i) {
   // signature that exists only in this tab is lost on any reload -- which is
   // exactly how an earlier revision of this page lost a real signature.
   saveLocal();
-  var saved = await persistRemote(record);
+  var st = await persistRemote(record);
+  var saved = st === "saved";
 
-  setStatus(i, saved
-    ? '<span class="ok">signed · saved ✓</span>'
-    : '<span class="warn">signed · MEMORY ONLY</span>');
-  log(c.network + ": signed ✓" + (saved ? " and written to disk" : " (NOT on disk)"),
+  refreshRow(c);
+  log(c.network + ": signed ✓" + (saved ? " and written to disk"
+      : " but NOT saved to disk — it is kept in this browser and will be resent automatically"),
       saved ? "ok" : "warn");
   updateButtons();
+  if (!saved) scheduleSync();
+  return "signed";
 }
 
 /* ---------------- persistence ---------------- */
 
-function lsKey() {
-  return "okuSafeSigs:" + (bundle ? bundle.name : "?") + ":" +
-         (account ? String(account).toLowerCase() : "?");
+var LS_PREFIX = "okuSafeSigs:";
+
+function lsKey(who) {
+  return LS_PREFIX + (bundle ? bundle.name : "?") + ":" +
+         (who ? String(who).toLowerCase() : "?");
 }
 
-/** Mirror the session into localStorage so a reload cannot lose work. */
-function saveLocal() {
+function readLocal(key) {
   try {
-    window.localStorage.setItem(lsKey(), JSON.stringify(results));
+    var prior = JSON.parse(window.localStorage.getItem(key) || "[]");
+    return Array.isArray(prior) ? prior : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function sameRecord(a, b) {
+  return eq(a.safeTxHash, b.safeTxHash) && eq(a.signer, b.signer);
+}
+
+/**
+ * Mirror signatures into localStorage so a reload cannot lose work.
+ *
+ * Each record is written under its own signer's key and merged with what is
+ * already stored there -- this never deletes anything from localStorage. A
+ * signature is cheap to keep and impossible to recover once dropped.
+ */
+function saveLocal() {
+  if (!bundle) return;
+  try {
+    var bySigner = Object.create(null);
+    results.forEach(function (r) {
+      var k = lsKey(r.signer);
+      (bySigner[k] = bySigner[k] || []).push(r);
+    });
+    Object.keys(bySigner).forEach(function (k) {
+      var merged = readLocal(k);
+      bySigner[k].forEach(function (r) {
+        var clean = { safeTxHash: r.safeTxHash, signer: r.signer,
+                      signature: r.signature, network: r.network };
+        var j = merged.findIndex(function (m) { return m && sameRecord(m, r); });
+        if (j >= 0) merged[j] = clean; else merged.push(clean);
+      });
+      window.localStorage.setItem(k, JSON.stringify(merged));
+    });
   } catch (e) {
     log("localStorage unavailable: " + (e && e.message ? e.message : e), "warn");
   }
 }
 
-/** Restore anything this browser already holds for this bundle+signer. */
+/**
+ * Restore anything this browser already holds for this bundle + account.
+ *
+ * Records are matched on (safeTxHash, signer). An earlier revision could
+ * store another account's signatures under this account's key after a wallet
+ * account switch; those are kept too -- the server recovers the real signer
+ * from the signature and files it under that signer.
+ */
 function restoreLocal() {
   if (!bundle || !account) return;
   try {
-    var raw = window.localStorage.getItem(lsKey());
-    if (!raw) return;
-    var prior = JSON.parse(raw);
-    if (!Array.isArray(prior) || !prior.length) return;
+    var prior = readLocal(lsKey(account));
     var added = 0;
     prior.forEach(function (p) {
-      if (!p || !p.safeTxHash || !p.signature) return;
-      if (results.some(function (r) { return eq(r.safeTxHash, p.safeTxHash); })) return;
+      if (!p || !p.safeTxHash || !p.signature || !p.signer) return;
+      if (!/^0x[0-9a-fA-F]{130}$/.test(String(p.signature))) return;
       // Only restore records that still correspond to this bundle.
-      if (!bundle.chains.some(function (c) { return eq(c.safeTxHash, p.safeTxHash); })) return;
-      results.push(p);
+      if (!chainFor(p.safeTxHash)) return;
+      if (results.some(function (r) { return sameRecord(r, p); })) return;
+      results.push({ safeTxHash: p.safeTxHash, signer: p.signer,
+                     signature: p.signature, network: p.network });
       added++;
     });
     if (added) {
-      log("restored " + added + " signature(s) from this browser for " + account, "ok");
-      renderTable();
-      updateButtons();
+      log("restored " + added + " signature(s) held in this browser for " + account, "ok");
+      saveLocal();
     }
   } catch (e) {
     log("could not restore from localStorage: " + (e && e.message ? e.message : e), "warn");
@@ -1000,17 +1172,24 @@ function restoreLocal() {
  * Safe's owner list and appends it to
  * safe-bundles/<bundle>/signatures-<signer>.json.
  *
- * Returns true only if it is definitely on disk. A failure is surfaced loudly
- * rather than swallowed -- the signer needs to know their work is only in the
- * browser so they remember to use Download.
+ * Returns:
+ *   "saved"        -- the server confirmed it is on disk
+ *   "rejected"     -- the server refused it (4xx); record.lastError says why
+ *   "error"        -- the server could not write it (5xx); worth retrying
+ *   "unreachable"  -- no server (stopped, restarting, or file://)
+ *
+ * Failure is never treated as success: the record stays in `results` and in
+ * localStorage, its row says NOT saved to disk, and syncWithServer() resends
+ * it once the server is back.
  */
 async function persistRemote(record) {
   if (location.protocol === "file:") {
-    remoteOk = false;
-    return false;
+    server.reachable = false;
+    return "unreachable";
   }
+  var res, body;
   try {
-    var res = await fetch("/api/signature", {
+    res = await fetch("/api/signature", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1020,50 +1199,170 @@ async function persistRemote(record) {
         signature: record.signature,
       }),
     });
-    var body = await res.json().catch(function () { return {}; });
-    if (!res.ok || !body.ok) {
-      remoteOk = false;
-      log("server REJECTED the signature: " + (body.error || ("HTTP " + res.status)), "bad");
-      return false;
-    }
-    remoteOk = true;
-    savedOnDisk = body.saved;
-    diskFile = body.file;
-    return true;
+    body = await res.json().catch(function () { return {}; });
   } catch (e) {
-    remoteOk = false;
-    log("could not reach the local server to save: " +
-        (e && e.message ? e.message : e) +
-        " — signatures are in this tab only, use Download before closing it", "bad");
+    if (server.reachable !== false) {
+      log("could not reach the local server to save: " +
+          (e && e.message ? e.message : e) +
+          " — signatures stay in this browser and will be resent when it is back", "bad");
+    }
+    server.reachable = false;
+    return "unreachable";
+  }
+  server.reachable = true;
+  if (res.ok && body.ok) {
+    delete record.lastError;
+    server.lastError = null;
+    markOnDisk(record.safeTxHash, body.signer || record.signer);
+    if (eq(body.signer, account)) server.file = body.file;
+    return "saved";
+  }
+  var msg = body.error || ("HTTP " + res.status);
+  if (res.status >= 500) {
+    if (server.lastError !== msg) log("server could not write the signature: " + msg, "bad");
+    server.lastError = msg;
+    return "error";
+  }
+  if (record.lastError !== msg) {
+    log("server REJECTED the signature for " + (record.network || record.safeTxHash) +
+        ": " + msg, "bad");
+  }
+  record.lastError = msg;
+  return "rejected";
+}
+
+/**
+ * Read what is actually on disk and adopt it as the page's truth.
+ * Returns false if the server could not be asked.
+ */
+async function fetchDiskState() {
+  var res, body;
+  try {
+    res = await fetch("/api/signatures?bundle=" + encodeURIComponent(bundle.name) +
+                      "&signer=" + encodeURIComponent(account), { cache: "no-store" });
+    body = await res.json().catch(function () { return {}; });
+  } catch (e) {
+    if (server.reachable !== false) {
+      log("local server unreachable — will keep retrying every " +
+          (SYNC_INTERVAL_MS / 1000) + "s", "warn");
+    }
+    server.reachable = false;
     return false;
   }
+  if (server.reachable === false) log("local server is back — reconciling with disk", "ok");
+  server.reachable = true;
+  if (!res.ok || !body.ok) {
+    var msg = body.error || ("HTTP " + res.status);
+    if (server.lastError !== msg) log("server could not report saved signatures: " + msg, "bad");
+    server.lastError = msg;
+    return false;
+  }
+  server.lastError = null;
+  server.file = body.file;
+  server.syncedAt = new Date();
+  // Disk is authoritative for "already signed": replace, do not merge.
+  bundle.chains.forEach(function (c) {
+    c.signedBy = (body.signedBy && body.signedBy[String(c.safeTxHash).toLowerCase()]) || [];
+  });
+  return true;
 }
+
+var SYNC_INTERVAL_MS = 5000;
+var syncTimer = null;
+var syncing = null;
+
+/**
+ * Reconcile this page with the server's files:
+ *
+ *   1. read what is on disk for the connected account
+ *   2. resend every signature this browser holds that is not on disk
+ *   3. read again, and render exactly that
+ *
+ * Signatures that still cannot be saved stay in the browser, marked
+ * NOT saved to disk, and are retried while the page stays open.
+ */
+function syncWithServer(reason) {
+  if (syncing) return syncing;
+  syncing = doSync(reason).finally(function () {
+    syncing = null;
+    renderTable();
+    updateButtons();
+    scheduleSync();
+  });
+  return syncing;
+}
+
+async function doSync(reason) {
+  if (!bundle || !account || location.protocol === "file:") return;
+  if (!(await fetchDiskState())) return;
+
+  var pending = unsavedRecords();
+  if (!pending.length) return;
+  log("resending " + pending.length + " signature(s) held in this browser but not on disk" +
+      (reason ? " (" + reason + ")" : ""), "warn");
+  var saved = 0;
+  for (var k = 0; k < pending.length; k++) {
+    var st = await persistRemote(pending[k]);
+    if (st === "saved") saved++;
+    else if (st === "unreachable" || st === "error") break;
+  }
+  // Whatever we believe now, the file is the truth.
+  await fetchDiskState();
+  var left = unsavedRecords().length;
+  log("resent " + saved + " signature(s); " + left + " still not on disk", left ? "warn" : "ok");
+}
+
+/** Poll only while something is unsaved or the server is unreachable. */
+function scheduleSync() {
+  var needed = bundle && account && location.protocol !== "file:" &&
+    (server.reachable === false || server.lastError ||
+     unsavedRecords().some(function (r) { return !r.lastError; }));
+  if (needed && !syncTimer) {
+    syncTimer = setTimeout(function () {
+      syncTimer = null;
+      syncWithServer("retry");
+    }, SYNC_INTERVAL_MS);
+  }
+}
+
+/* Coming back to the tab is exactly when a server may have been restarted. */
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible") syncWithServer("tab focused");
+});
 
 el("signAll").addEventListener("click", function () {
   signAll().catch(function (e) {
     log("stopped: " + (e && e.message ? e.message : e), "bad");
+  }).finally(function () {
+    el("signAll").disabled = false;
+    updateButtons();
   });
 });
 
 async function signAll() {
+  await ensureConnected();
   el("signAll").disabled = true;
-  var done = 0, failed = 0;
+  // Get anything signed earlier onto disk first, so the loop below only asks
+  // the device for signatures that do not exist anywhere yet.
+  await syncWithServer("sign all");
+  var done = 0, resent = 0, failed = 0, skipped = 0;
   for (var i = 0; i < bundle.chains.length; i++) {
     var c = bundle.chains[i];
-    if (hasSignedAlready(c, account) ||
-        results.some(function (r) { return eq(r.safeTxHash, c.safeTxHash); })) continue;
+    if (hasSignedAlready(c, account)) { skipped++; continue; }
     if (verified[i] && !verified[i].ok) {
       log(c.network + ": skipped — payload failed verification", "bad");
       failed++;
       continue;
     }
     try {
-      await signOne(i);
-      done++;
+      var st = await signOne(i);
+      if (st === "signed") done++;
+      else if (st === "resent") resent++;
+      else skipped++;
     } catch (e) {
       failed++;
       var msg = e && e.message ? e.message : String(e);
-      setStatus(i, '<span class="bad">failed</span>');
+      refreshRow(c);
       log(c.network + ": " + msg, "bad");
       // A user rejection is deliberate -- stop rather than spamming the
       // device with 30 more prompts.
@@ -1071,12 +1370,36 @@ async function signAll() {
         log("user rejected — stopping. Re-run to continue where you left off.", "warn");
         break;
       }
+      // No server: keep signing would only pile up more unsaved signatures.
+      if (server.reachable === false) {
+        log("local server is unreachable — stopping. Restart `npm run sign-page`; " +
+            "signatures held here are resent automatically.", "warn");
+        break;
+      }
     }
   }
-  el("signAll").disabled = false;
-  updateButtons();
-  log("session complete: " + done + " signed, " + failed + " failed, " +
-      results.length + " total collected", done ? "ok" : "warn");
+  await syncWithServer();
+  var c2 = counts();
+  log("session complete: " + done + " newly signed, " + resent + " resent, " +
+      failed + " failed, " + skipped + " already on disk — " +
+      c2.onDisk + "/" + c2.total + " on disk for " + account +
+      (c2.unsaved ? ", " + c2.unsaved + " NOT saved to disk" : ""),
+      failed || c2.unsaved ? "warn" : "ok");
+}
+
+/** Per-account progress, derived from disk state plus browser-held records. */
+function counts() {
+  var total = bundle ? bundle.chains.length : 0;
+  var onDisk = 0, unsaved = 0;
+  if (bundle && account) {
+    bundle.chains.forEach(function (c) {
+      if (hasSignedAlready(c, account)) onDisk++;
+      else if (localFor(c, account)) unsaved++;
+    });
+  }
+  return { total: total, onDisk: onDisk, unsaved: unsaved,
+           remaining: total - onDisk - unsaved,
+           otherUnsaved: unsavedRecords().length - unsaved };
 }
 
 /* ---------------- export ---------------- */

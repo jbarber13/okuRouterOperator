@@ -32,7 +32,7 @@ try {
   );
   process.exit(1);
 }
-const { readSidecars, bundleStatus, buildSignPage } = require("./buildPage");
+const { readSidecars, signerIndex, bundleStatus, buildSignPage } = require("./buildPage");
 
 const ROOT = path.resolve(__dirname, "..", "..", "safe-bundles");
 const PORT = Number(process.env.PORT || 8547);
@@ -178,11 +178,112 @@ function isLoopback(req) {
  */
 function originAllowed(req) {
   const origin = req.headers.origin;
-  const allowed = [`http://${HOST}:${PORT}`, `http://localhost:${PORT}`];
-  if (origin && !allowed.includes(origin)) return false;
+  const hosts = [`${HOST}:${PORT}`, `localhost:${PORT}`];
+  if (origin && !hosts.some((h) => origin === `http://${h}`)) return false;
+  // Exact match: a suffix match would accept e.g. "evil0.0.1:8547".
   const host = req.headers.host;
-  if (host && !allowed.some((a) => a.endsWith(host))) return false;
+  if (host && !hosts.includes(host)) return false;
   return true;
+}
+
+/**
+ * An error the client should treat as "server problem, retry later" rather
+ * than "this signature is invalid". Mapped to HTTP 500.
+ */
+function serverError(msg) {
+  const e = new Error(msg);
+  e.status = 500;
+  return e;
+}
+
+/**
+ * Read one signer's sidecar.
+ *
+ * A file that exists but cannot be parsed is an error, NOT an empty list:
+ * treating it as [] would make the next save overwrite every signature in it.
+ */
+function readSignerFile(outFile) {
+  if (!fs.existsSync(outFile)) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(outFile, "utf8"));
+  } catch (e) {
+    throw serverError(
+      `${path.basename(outFile)} exists but is not valid JSON (${e.message}); ` +
+        `refusing to touch it -- fix or move it aside`,
+    );
+  }
+  if (!Array.isArray(parsed)) {
+    throw serverError(`${path.basename(outFile)} is not a JSON array; refusing to touch it`);
+  }
+  return parsed;
+}
+
+function signerFilePath(name, signer) {
+  return path.join(ROOT, name, `signatures-${getAddress(signer)}.json`);
+}
+
+function repoRelative(p) {
+  return path.relative(path.resolve(__dirname, "..", ".."), p);
+}
+
+/**
+ * What is actually on disk for a bundle, so the page can reconcile its own
+ * state against it instead of trusting its memory.
+ *
+ *   saved     -- safeTxHashes in `signer`'s sidecar (when signer is given)
+ *   signedBy  -- safeTxHash -> owners that have signed it, across all sidecars
+ */
+function signatureState(name, signer) {
+  const bundle = JSON.parse(fs.readFileSync(bundleJsonPath(name), "utf8"));
+  let mine = null;
+  let file = null;
+  let checksummed = null;
+  if (signer) {
+    try {
+      checksummed = getAddress(signer);
+    } catch {
+      throw new Error("malformed signer address");
+    }
+    const f = signerFilePath(name, checksummed);
+    file = repoRelative(f);
+    mine = readSignerFile(f);
+  }
+  const idx = signerIndex(bundle, readSidecars(ROOT, name).concat(mine || []));
+  const signedBy = {};
+  for (const c of bundle.chains) {
+    const k = String(c.safeTxHash).toLowerCase();
+    signedBy[k] = [...(idx.get(k) || new Set())];
+  }
+  const inBundle = new Set(bundle.chains.map((c) => String(c.safeTxHash).toLowerCase()));
+  const saved = mine
+    ? [...new Set(
+        mine
+          .filter((e) => e && e.safeTxHash && e.signer)
+          .filter((e) => {
+            try { return getAddress(e.signer) === checksummed; } catch { return false; }
+          })
+          .map((e) => String(e.safeTxHash).toLowerCase())
+          .filter((h) => inBundle.has(h)),
+      )]
+    : null;
+  return {
+    ok: true,
+    bundle: name,
+    total: bundle.chains.length,
+    threshold: bundle.threshold,
+    signer: checksummed,
+    file,
+    saved,
+    signedBy,
+  };
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  }).end(JSON.stringify(obj));
 }
 
 function readBody(req) {
@@ -262,70 +363,91 @@ function persistSignature(payload) {
   }
 
   const outDir = path.join(ROOT, name);
-  fs.mkdirSync(outDir, { recursive: true });
-  const outFile = path.join(outDir, `signatures-${recovered}.json`);
+  const outFile = signerFilePath(name, recovered);
 
-  let existing = [];
-  if (fs.existsSync(outFile)) {
-    try {
-      existing = JSON.parse(fs.readFileSync(outFile, "utf8"));
-      if (!Array.isArray(existing)) existing = [];
-    } catch {
-      existing = [];
-    }
-  }
-  const dup = existing.some(
-    (e) =>
-      String(e.safeTxHash).toLowerCase() === safeTxHash.toLowerCase() &&
-      getAddress(e.signer) === recovered,
-  );
+  // Throws (500) on an unreadable file rather than silently overwriting it.
+  const existing = readSignerFile(outFile);
+  const dup = existing.some((e) => {
+    if (!e || String(e.safeTxHash).toLowerCase() !== safeTxHash.toLowerCase()) return false;
+    try { return getAddress(e.signer) === recovered; } catch { return false; }
+  });
   if (!dup) {
     existing.push({ safeTxHash, signer: recovered, signature });
     const tmp = `${outFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(existing, null, 2) + "\n", "utf8");
-    fs.renameSync(tmp, outFile);
+    try {
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(tmp, JSON.stringify(existing, null, 2) + "\n", "utf8");
+      fs.renameSync(tmp, outFile);
+    } catch (e) {
+      throw serverError(`could not write ${repoRelative(outFile)}: ${e.message}`);
+    }
   }
 
   return {
     ok: true,
     duplicate: dup,
     network: chain.network,
+    safeTxHash: safeTxHash.toLowerCase(),
     signer: recovered,
     saved: existing.length,
     total: bundle.chains.length,
-    file: path.relative(path.resolve(__dirname, "..", ".."), outFile),
+    file: repoRelative(outFile),
   };
 }
 
 const server = http.createServer((req, res) => {
+  const apiPath = req.url ? req.url.split("?")[0] : "";
+
   // ---- signature autosave endpoint ----
-  if (req.url && req.url.split("?")[0] === "/api/signature") {
+  if (apiPath === "/api/signature") {
     if (req.method !== "POST") {
-      res.writeHead(405, { "content-type": "application/json" })
-        .end(JSON.stringify({ ok: false, error: "POST only" }));
+      sendJson(res, 405, { ok: false, error: "POST only" });
       return;
     }
     if (!isLoopback(req) || !originAllowed(req)) {
-      res.writeHead(403, { "content-type": "application/json" })
-        .end(JSON.stringify({ ok: false, error: "forbidden origin" }));
+      sendJson(res, 403, { ok: false, error: "forbidden origin" });
       return;
     }
     readBody(req)
       .then((raw) => {
-        const result = persistSignature(JSON.parse(raw));
+        let payload;
+        try {
+          payload = JSON.parse(raw);
+        } catch {
+          throw new Error("request body is not JSON");
+        }
+        const result = persistSignature(payload);
         console.log(
           `  ${result.duplicate ? "· already saved" : "✓ saved"}  ` +
             `${result.network.padEnd(12)} ${result.signer}  ` +
             `[${result.saved}/${result.total}]  -> ${result.file}`,
         );
-        res.writeHead(200, { "content-type": "application/json" })
-          .end(JSON.stringify(result));
+        sendJson(res, 200, result);
       })
       .catch((e) => {
-        console.log(`  ✗ rejected signature: ${e.message}`);
-        res.writeHead(400, { "content-type": "application/json" })
-          .end(JSON.stringify({ ok: false, error: e.message }));
+        const status = e.status || 400;
+        console.log(`  ✗ ${status === 500 ? "could not save" : "rejected"} signature: ${e.message}`);
+        sendJson(res, status, { ok: false, error: e.message });
       });
+    return;
+  }
+
+  // ---- what is actually on disk, for the page to reconcile against ----
+  if (apiPath === "/api/signatures") {
+    if (req.method !== "GET") {
+      sendJson(res, 405, { ok: false, error: "GET only" });
+      return;
+    }
+    if (!isLoopback(req) || !originAllowed(req)) {
+      sendJson(res, 403, { ok: false, error: "forbidden origin" });
+      return;
+    }
+    try {
+      const q = new URL(req.url, `http://${HOST}`).searchParams;
+      sendJson(res, 200, signatureState(q.get("bundle"), q.get("signer") || null));
+    } catch (e) {
+      sendJson(res, e.status || 400, { ok: false, error: e.message });
+    }
     return;
   }
 

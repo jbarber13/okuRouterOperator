@@ -105,14 +105,18 @@ check("no eval / new Function", !/\beval\s*\(|new\s+Function\s*\(/.test(codeBare
 check("no dynamic import()", !/\bimport\s*\(/.test(codeBare));
 check("no remote <script src>", !/<script[^>]+src=/.test(htmlBare));
 
-// fetch is permitted for exactly two same-origin uses: reading the local
-// bundle, and POSTing a signature to the local autosave endpoint. Anything
-// beyond that is a capability regression.
+// fetch is permitted for exactly three same-origin uses: reading the local
+// bundle, POSTing a signature to the local autosave endpoint, and reading
+// back what is on disk. Anything beyond that is a capability regression.
 const fetchCalls = (codeBare.match(/fetch\s*\(/g) || []).length;
 check(
-  "fetch used at most twice (bundle autoload + signature autosave)",
-  fetchCalls <= 2,
+  "fetch used at most three times (bundle autoload + autosave + disk-state read)",
+  fetchCalls <= 3,
   `found ${fetchCalls} call(s)`,
+);
+check(
+  "disk-state read targets only the local /api/signatures endpoint",
+  /fetch\s*\(\s*["'`]\/api\/signatures\?/.test(codeBare),
 );
 check(
   "no absolute/remote URL passed to fetch",
@@ -140,7 +144,25 @@ check(
 check("mirrors signatures to localStorage", /localStorage\.setItem/.test(codeBare));
 check("restores signatures from localStorage", /localStorage\.getItem/.test(codeBare));
 check("warns when a signature is not on disk",
-  /MEMORY ONLY|NOT saved to disk/.test(codeBare));
+  /NOT saved to disk/.test(codeBare));
+// A signature that failed to save must not be treated as done. An earlier
+// revision skipped any hash already in memory, so signatures made while the
+// server was down were never resent, and "Sign all" reported
+// "0 signed, 0 failed" while the file was missing half of them.
+check("reconciles with disk state from the server",
+  /async function fetchDiskState[\s\S]*?c\.signedBy = /.test(mainBare));
+check("resends browser-held signatures that are not on disk",
+  /async function doSync[\s\S]*?unsavedRecords\(\)[\s\S]*?persistRemote\(/.test(mainBare));
+check("signOne resends a held signature instead of skipping it",
+  /async function signOne[\s\S]*?localFor\(c, account\)[\s\S]*?persistRemote\(held\)/.test(mainBare));
+check("signAll syncs before signing",
+  /async function signAll[\s\S]{0,300}syncWithServer\(/.test(mainBare));
+check("retries while the server is unreachable",
+  /function scheduleSync[\s\S]*?server\.reachable === false/.test(mainBare));
+check("save state is keyed by signer, not just safeTxHash",
+  /function localFor[\s\S]{0,200}eq\(r\.signer, who\)/.test(mainBare));
+check("localStorage is merged, never overwritten",
+  /function saveLocal[\s\S]*?readLocal\(k\)/.test(mainBare));
 
 // --- connection guards ---
 // `provider` is null until connect() runs, but the per-row sign buttons are
